@@ -3053,110 +3053,227 @@ function KuoHub:MakeWindow(config)
 	end
 	
 	-- =========================
-	-- WELCOME SCREEN
+	-- MODERN UPDATE NOTIFICATION
 	-- =========================
 	task.spawn(function()
-		local WelcomeGui = Instance.new("ScreenGui")
-		WelcomeGui.Name = "KUOHUB_WELCOME"
-		WelcomeGui.ResetOnSpawn = false
-		WelcomeGui.Parent = CoreGui
-		
-		local WMain = Instance.new("Frame")
-		WMain.Parent = WelcomeGui
-		WMain.AnchorPoint = Vector2.new(0.5,0.5)
-		WMain.Position = UDim2.new(0.5,0,0.5,0)
-		WMain.Size = UDim2.new(0,0,0,0)
-		WMain.BackgroundColor3 = Color3.fromRGB(10,10,15)
-		WMain.BorderSizePixel = 0
-		Instance.new("UICorner", WMain).CornerRadius = UDim.new(0,24)
-		
-		local WGradient = Instance.new("UIGradient")
-		WGradient.Parent = WMain
-		WGradient.Color = ColorSequence.new{
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(0,170,255)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(190,70,255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255,0,170))
-		}
-		WGradient.Rotation = 25
-		
-		local WStroke = Instance.new("UIStroke")
-		WStroke.Parent = WMain
-		WStroke.Thickness = 2
-		WStroke.Color = Color3.fromRGB(255,255,255)
-		WStroke.Transparency = 0.15
-		
-		local WGlow = Instance.new("ImageLabel")
-		WGlow.Parent = WMain
-		WGlow.BackgroundTransparency = 1
-		WGlow.Size = UDim2.new(1,100,1,100)
-		WGlow.Position = UDim2.new(0,-50,0,-50)
-		WGlow.Image = "rbxassetid://5028857084"
-		WGlow.ImageTransparency = 0.45
-		WGlow.ScaleType = Enum.ScaleType.Slice
-		WGlow.SliceCenter = Rect.new(24,24,276,276)
-		WGlow.ImageColor3 = Color3.fromRGB(0,170,255)
-		
-		local WTitle = Instance.new("TextLabel")
-		WTitle.Parent = WMain
-		WTitle.BackgroundTransparency = 1
-		WTitle.Size = UDim2.new(1,-40,1,-40)
-		WTitle.Position = UDim2.new(0,20,0,20)
-		WTitle.Font = Enum.Font.GothamBlack
-		WTitle.Text = "Welcome to KuoHub"
-		WTitle.TextScaled = true
-		WTitle.TextWrapped = true
-		WTitle.TextColor3 = Color3.fromRGB(255,255,255)
-		
-		local WTextGradient = Instance.new("UIGradient")
-		WTextGradient.Parent = WTitle
-		WTextGradient.Color = ColorSequence.new{
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(0,255,255)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255,255,255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255,0,255))
-		}
-		
-		TweenService:Create(WMain, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.new(0,460,0,120)
-		}):Play()
-		
-		task.spawn(function()
-			while WMain.Parent do
-				TweenService:Create(WGlow, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-					ImageTransparency = 0.7
-				}):Play()
-				task.wait(1.5)
-				TweenService:Create(WGlow, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-					ImageTransparency = 0.35
-				}):Play()
-				task.wait(1.5)
+		local Players = game:GetService("Players")
+		local NotificationTweenService = game:GetService("TweenService")
+		local Player = Players.LocalPlayer
+		if not Player then return end
+
+		local PlayerGui = Player:WaitForChild("PlayerGui")
+
+		-- ลบ UI เดิมถ้ามี
+		local OldGui = PlayerGui:FindFirstChild("UpdateNoticeUI")
+		if OldGui then
+			OldGui:Destroy()
+		end
+
+		local TITLE = "📢 แจ้งเตือนจากผู้พัฒนา"
+
+		local MESSAGE = [[
+สวัสดีผู้ใช้ทุกคน 👋
+
+ช่วงนี้อาจอัปเดตสคริปต์ช้าหน่อยนะครับ
+เนื่องจากผมกำลังเขียน UI ใหม่ทั้งระบบ
+รวมถึงปรับปรุงสคริปต์ทั้งหมดที่เขียนไว้
+และส่วนอื่น ๆ ที่เกี่ยวข้อง
+
+หากบางครั้งรันไม่ติด ต้องขออภัยด้วยนะครับ 🙏
+
+เนื่องจากตอนนี้มีผู้พัฒนาเพียงคนเดียว
+สคริปต์จึงอาจมีการอัปเดตช้ากว่าปกติ
+
+ขอบคุณทุกคนที่ยังติดตามและใช้งานสคริปต์ครับ ❤️
+]]
+
+		local ScreenGui = Instance.new("ScreenGui")
+		ScreenGui.Name = "UpdateNoticeUI"
+		ScreenGui.ResetOnSpawn = false
+		ScreenGui.IgnoreGuiInset = true
+		ScreenGui.DisplayOrder = 999
+		ScreenGui.Parent = PlayerGui
+
+		local Background = Instance.new("Frame")
+		Background.Name = "Background"
+		Background.Size = UDim2.fromScale(1, 1)
+		Background.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		Background.BackgroundTransparency = 1
+		Background.BorderSizePixel = 0
+		Background.Parent = ScreenGui
+
+		local Main = Instance.new("Frame")
+		Main.Name = "Notification"
+		Main.AnchorPoint = Vector2.new(0.5, 0.5)
+		Main.Position = UDim2.fromScale(0.5, 0.5)
+		Main.Size = UDim2.new(0, 440, 0, 300)
+		Main.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+		Main.BorderSizePixel = 0
+		Main.Parent = Background
+
+		local Corner = Instance.new("UICorner")
+		Corner.CornerRadius = UDim.new(0, 18)
+		Corner.Parent = Main
+
+		local Stroke = Instance.new("UIStroke")
+		Stroke.Color = Color3.fromRGB(170, 70, 255)
+		Stroke.Thickness = 2
+		Stroke.Transparency = 0.15
+		Stroke.Parent = Main
+
+		local Gradient = Instance.new("UIGradient")
+		Gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 20, 40)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 15, 20))
+		})
+		Gradient.Rotation = 45
+		Gradient.Parent = Main
+
+		local Title = Instance.new("TextLabel")
+		Title.Name = "Title"
+		Title.BackgroundTransparency = 1
+		Title.Position = UDim2.new(0, 25, 0, 18)
+		Title.Size = UDim2.new(1, -70, 0, 35)
+		Title.Font = Enum.Font.GothamBold
+		Title.Text = TITLE
+		Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+		Title.TextSize = 20
+		Title.TextXAlignment = Enum.TextXAlignment.Left
+		Title.Parent = Main
+
+		local Close = Instance.new("TextButton")
+		Close.Name = "Close"
+		Close.AnchorPoint = Vector2.new(1, 0)
+		Close.Position = UDim2.new(1, -15, 0, 15)
+		Close.Size = UDim2.new(0, 35, 0, 35)
+		Close.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+		Close.BackgroundTransparency = 0.2
+		Close.BorderSizePixel = 0
+		Close.Font = Enum.Font.GothamBold
+		Close.Text = "×"
+		Close.TextColor3 = Color3.fromRGB(255, 255, 255)
+		Close.TextSize = 24
+		Close.Parent = Main
+
+		local CloseCorner = Instance.new("UICorner")
+		CloseCorner.CornerRadius = UDim.new(1, 0)
+		CloseCorner.Parent = Close
+
+		local Message = Instance.new("TextLabel")
+		Message.Name = "Message"
+		Message.BackgroundTransparency = 1
+		Message.Position = UDim2.new(0, 25, 0, 65)
+		Message.Size = UDim2.new(1, -50, 0, 170)
+		Message.Font = Enum.Font.Gotham
+		Message.Text = MESSAGE
+		Message.TextColor3 = Color3.fromRGB(220, 220, 225)
+		Message.TextSize = 14
+		Message.TextWrapped = true
+		Message.TextXAlignment = Enum.TextXAlignment.Left
+		Message.TextYAlignment = Enum.TextYAlignment.Top
+		Message.Parent = Main
+
+		local Line = Instance.new("Frame")
+		Line.Name = "Line"
+		Line.Position = UDim2.new(0, 25, 1, -48)
+		Line.Size = UDim2.new(1, -50, 0, 2)
+		Line.BackgroundColor3 = Color3.fromRGB(170, 70, 255)
+		Line.BorderSizePixel = 0
+		Line.Parent = Main
+
+		local OK = Instance.new("TextButton")
+		OK.Name = "OK"
+		OK.AnchorPoint = Vector2.new(1, 1)
+		OK.Position = UDim2.new(1, -25, 1, -15)
+		OK.Size = UDim2.new(0, 90, 0, 32)
+		OK.BackgroundColor3 = Color3.fromRGB(145, 55, 230)
+		OK.BorderSizePixel = 0
+		OK.Font = Enum.Font.GothamBold
+		OK.Text = "เข้าใจแล้ว"
+		OK.TextColor3 = Color3.fromRGB(255, 255, 255)
+		OK.TextSize = 13
+		OK.Parent = Main
+
+		local OKCorner = Instance.new("UICorner")
+		OKCorner.CornerRadius = UDim.new(0, 10)
+		OKCorner.Parent = OK
+
+		local Scale = Instance.new("UIScale")
+		Scale.Scale = 0.85
+		Scale.Parent = Main
+
+		-- เปิด UI
+		local OpenTween = NotificationTweenService:Create(
+			Background,
+			TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{BackgroundTransparency = 0.35}
+		)
+
+		local ScaleTween = NotificationTweenService:Create(
+			Scale,
+			TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{Scale = 1}
+		)
+
+		OpenTween:Play()
+		ScaleTween:Play()
+
+		-- Hover Effect
+		local function ButtonHover(Button)
+			local Original = Button.BackgroundColor3
+
+			Button.MouseEnter:Connect(function()
+				NotificationTweenService:Create(
+					Button,
+					TweenInfo.new(0.15),
+					{BackgroundColor3 = Color3.fromRGB(175, 75, 255)}
+				):Play()
+			end)
+
+			Button.MouseLeave:Connect(function()
+				NotificationTweenService:Create(
+					Button,
+					TweenInfo.new(0.15),
+					{BackgroundColor3 = Original}
+				):Play()
+			end)
+		end
+
+		ButtonHover(Close)
+		ButtonHover(OK)
+
+		-- ปิด UI
+		local Closed = false
+		local function CloseUI()
+			if Closed or not ScreenGui.Parent then return end
+			Closed = true
+
+			local Fade = NotificationTweenService:Create(
+				Background,
+				TweenInfo.new(0.2, Enum.EasingStyle.Quad),
+				{BackgroundTransparency = 1}
+			)
+
+			local Shrink = NotificationTweenService:Create(
+				Scale,
+				TweenInfo.new(0.2, Enum.EasingStyle.Quad),
+				{Scale = 0.85}
+			)
+
+			Fade:Play()
+			Shrink:Play()
+
+			Shrink.Completed:Wait()
+			if ScreenGui.Parent then
+				ScreenGui:Destroy()
 			end
-		end)
-		
-		task.spawn(function()
-			while WMain.Parent do
-				TweenService:Create(WMain, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-					Position = UDim2.new(0.5,0,0.5,-5)
-				}):Play()
-				task.wait(2)
-				TweenService:Create(WMain, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-					Position = UDim2.new(0.5,0,0.5,5)
-				}):Play()
-				task.wait(2)
-			end
-		end)
-		
-		task.delay(4, function()
-			TweenService:Create(WMain, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
-				Size = UDim2.new(0,0,0,0),
-				Rotation = 6,
-				BackgroundTransparency = 1
-			}):Play()
-			task.wait(0.55)
-			WelcomeGui:Destroy()
-		end)
+		end
+
+		Close.MouseButton1Click:Connect(CloseUI)
+		OK.MouseButton1Click:Connect(CloseUI)
 	end)
-	
-	-- Expose Responsive via Window
+
+		-- Expose Responsive via Window
 	Window.Responsive = Responsive
 	
 	return Window
