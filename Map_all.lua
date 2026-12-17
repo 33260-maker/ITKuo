@@ -1,4 +1,4 @@
-local KuoHub = loadstring(game:HttpGet("https://github.com/33260-maker/ITKuo/blob/main/KuoHub-GUI.lua"))()
+local KuoHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/33260-maker/ITKuo/refs/heads/main/KuoHub-GUI.lua"))()
 
 local Window = KuoHub:MakeWindow({
     Title = "Kuo Hub | Infiniteyield Panel",
@@ -700,7 +700,7 @@ end)
 Info:Section("📌 KuoHub Information | ข้อมูลสคริปต์")
 
 Info:Button({
-Title = "📅 Last Update | อัปเดตล่าสุด :12/07/2026",
+Title = "📅 Last Update | อัปเดตล่าสุด :17/12/2026",
 Callback = function()
 end
 })
@@ -712,19 +712,13 @@ end
 })
 
 Info:Button({
-Title = "⚡ Script Version | เวอร์ชันสคริปต์ : v10.1 FUTURISTIC",
+Title = "⚡ Script Version | เวอร์ชันสคริปต์ : v11.5 ULTRA+",
 Callback = function()
 end
 })
 
 Info:Button({
 Title = "🛠 Status : ✔️| สถานะ : Stable✔️",
-Callback = function()
-end
-})
-
-Info:Button({
-Title = "📃 Punk status : Yes | สถานะพังค์ชั้น : ยังใช้งานได้",
 Callback = function()
 end
 })
