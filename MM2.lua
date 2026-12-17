@@ -1981,11 +1981,33 @@ end
   
 end)  
   
--- กันตายแล้วพัง  
-player.CharacterAdded:Connect(function()  
-invisible = false  
-setupCharacter()  
-end)  
+-- Respawn Fix: ตั้งค่าระบบล่องหนใหม่เมื่อเกิดใหม่
+player.CharacterAdded:Connect(function(newCharacter)
+    -- ปิดสถานะล่องหนก่อนเริ่มตั้งค่าตัวละครใหม่
+    invisible = false
+
+    -- อัปเดตการอ้างอิงไปยังตัวละครใหม่
+    character = newCharacter
+    humanoid = newCharacter:WaitForChild("Humanoid")
+    rootPart = newCharacter:WaitForChild("HumanoidRootPart")
+
+    -- รอให้ชิ้นส่วนของตัวละครโหลดให้ครบ
+    task.wait(0.5)
+
+    -- ป้องกัน callback เก่าทำงานทับตัวละครที่เกิดใหม่กว่า
+    if player.Character ~= newCharacter then
+        return
+    end
+
+    -- สร้างรายการชิ้นส่วนใหม่สำหรับระบบล่องหน
+    bodyParts = {}
+
+    for _, v in ipairs(newCharacter:GetDescendants()) do
+        if v:IsA("BasePart") and v.Transparency == 0 then
+            table.insert(bodyParts, v)
+        end
+    end
+end)
   
 -- =========================  
 -- GET GUN  
@@ -2490,13 +2512,21 @@ game:GetService("RunService").Heartbeat:Connect(function()
 	end
 end)
 
---========================  
--- RESPWAN FIX  
---========================  
-lp.CharacterAdded:Connect(function()  
-task.wait(0.5)  
-applySpeed(getgenv().SpeedValue)  
-end)  
+--========================
+-- RESPAWN FIX
+--========================
+
+player.CharacterAdded:Connect(function(char)
+    task.wait(0.5)
+
+    -- ตรวจสอบว่าตัวละครนี้ยังเป็นตัวละครปัจจุบัน
+    if player.Character ~= char then
+        return
+    end
+
+    local humanoid = char:WaitForChild("Humanoid")
+    humanoid.WalkSpeed = walkSpeed
+end)
   
 Home:AddSlider({
 	Name = "Adjust flight speed",
