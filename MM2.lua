@@ -58,7 +58,8 @@ local LOOP_DELAY = 0.1
 local lastKnifeEquip = 0  
 local lastGunEquip = 0  
 local gotGunThisRound = false  
-local wasInvisibleBeforeWarp = false  
+local wasInvisibleBeforeWarp = false
+local invisible = false -- shared state for Auto Warp Gun and Invisible Mode
 local SAFE_DISTANCE_GUN = 2  
 local GunESP = false  
 local Shot_AURA = false  
@@ -1923,8 +1924,7 @@ local RunService = game:GetService("RunService")
   
 local player = Players.LocalPlayer  
   
-local invisible = false  
-local bodyParts = {}  
+local bodyParts = {}
 local character, humanoid, rootPart  
   
 local function setupCharacter()  
@@ -2357,11 +2357,6 @@ Callback = function()
 end
 })
 
-Info:Button({
-Title = "📃 Punk status : Yes | สถานะพังค์ชั้น : ยังใช้งานได้",
-Callback = function()
-end
-})
 -- =========================  
 -- UI  
 -- =========================  
