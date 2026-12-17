@@ -2334,7 +2334,7 @@ end)
 Info:Section("📌 KuoHub Information | ข้อมูลสคริปต์")
 
 Info:Button({
-Title = "📅 Last Update | อัปเดตล่าสุด :12/07/2026",
+Title = "📅 Last Update | อัปเดตล่าสุด :17/12/2026",
 Callback = function()
 end
 })
