@@ -4,6 +4,7 @@ local KuoHub = {}
 local TweenService = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local StatsService = game:GetService("Stats")
 local CoreGui = game:GetService("CoreGui")
 
 -- =========================
@@ -1473,8 +1474,8 @@ function KuoHub:MakeWindow(config)
 	-- MAIN
 	local Main = Instance.new("Frame", ScreenGui)
 	Main.Name = "Main"
-	Main.Size = UDim2.new(0, 550, 0, 350)
-	Main.Position = UDim2.new(0.5, -275, 0.5, -175)
+	Main.Size = UDim2.new(0, 590, 0, 380)
+	Main.Position = UDim2.new(0.5, -295, 0.5, -190)
 	Main.BackgroundColor3 = Color3.fromRGB(15,15,15)
 	Main.BackgroundTransparency = 0.06
 	Main.ClipsDescendants = true
@@ -1577,11 +1578,11 @@ function KuoHub:MakeWindow(config)
 	local Title = Instance.new("TextLabel", Top)
 	Title.Name = "Title"
 	Title.Text = config.Title or "KuoHub"
-	Title.Size = UDim2.new(1,-155,1,0)
+	Title.Size = UDim2.new(1,-285,1,0)
 	Title.Position = UDim2.new(0,10,0,0)
 	Title.BackgroundTransparency = 1
 	Title.Font = Enum.Font.GothamBold
-	Title.TextSize = 20
+	Title.TextSize = 18
 	Title.TextXAlignment = Enum.TextXAlignment.Left
 	Title.TextColor3 = Color3.fromRGB(190,70,255)
 	
@@ -1590,7 +1591,110 @@ function KuoHub:MakeWindow(config)
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(190,70,255)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(225,135,255))
 	}
-	
+
+	-- LIVE PERFORMANCE INDICATORS (client-side FPS + Roblox network ping)
+	local function CreateMetric(name, xOffset, accent)
+		local pill = Instance.new("Frame")
+		pill.Name = name .. "Metric"
+		pill.Parent = Top
+		pill.AnchorPoint = Vector2.new(1, 0.5)
+		pill.Position = UDim2.new(1, xOffset, 0.5, 0)
+		pill.Size = UDim2.fromOffset(61, 25)
+		pill.BackgroundColor3 = Color3.fromRGB(27, 22, 36)
+		pill.BorderSizePixel = 0
+		pill.ZIndex = 3
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = pill
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = accent
+		stroke.Thickness = 1
+		stroke.Transparency = 0.48
+		stroke.Parent = pill
+
+		local label = Instance.new("TextLabel")
+		label.Name = "Value"
+		label.Parent = pill
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromOffset(5, 0)
+		label.Size = UDim2.new(1, -10, 1, 0)
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 11
+		label.TextColor3 = accent
+		label.Text = name .. " --"
+		label.TextXAlignment = Enum.TextXAlignment.Center
+		label.ZIndex = 4
+		return label
+	end
+
+	-- Keep both metric pills to the left of the RGB theme button.
+	-- The MS pill previously occupied the same header area as the RGB button.
+	local FPSLabel = CreateMetric("FPS", -196, Color3.fromRGB(105, 235, 160))
+	local PingLabel = CreateMetric("MS", -130, Color3.fromRGB(115, 190, 255))
+
+	local statsElapsed = 0
+	local statsFrames = 0
+	local statsConnection
+	local function ReadPingMs()
+		-- Roblox exposes the live network ping through Stats when available.
+		-- If the client/runtime does not expose it, show N/A rather than a fake value.
+		local ok, value = pcall(function()
+			local network = StatsService:FindFirstChild("Network")
+			local serverStats = network and network:FindFirstChild("ServerStatsItem")
+			local pingItem = serverStats and (
+				serverStats:FindFirstChild("Data Ping")
+				or serverStats:FindFirstChild("Ping")
+			)
+			if not pingItem then
+				return nil
+			end
+
+			local numeric = pingItem:GetValue()
+			if typeof(numeric) == "number" then
+				return numeric
+			end
+
+			local valueText = pingItem:GetValueString()
+			return tonumber(string.match(valueText, "[%d%.]+"))
+		end)
+		if ok and typeof(value) == "number" then
+			return math.max(0, math.floor(value + 0.5))
+		end
+		return nil
+	end
+
+	statsConnection = RunService.RenderStepped:Connect(function(dt)
+		if not ScreenGui.Parent then
+			if statsConnection then
+				statsConnection:Disconnect()
+				statsConnection = nil
+			end
+			return
+		end
+
+		statsElapsed += dt
+		statsFrames += 1
+		if statsElapsed >= 0.5 then
+			local fps = math.floor((statsFrames / statsElapsed) + 0.5)
+			FPSLabel.Text = "FPS  " .. tostring(fps)
+			FPSLabel.TextColor3 = fps >= 50
+				and Color3.fromRGB(105, 235, 160)
+				or (fps >= 30 and Color3.fromRGB(255, 205, 105) or Color3.fromRGB(255, 115, 125))
+
+			local ping = ReadPingMs()
+			PingLabel.Text = ping and ("MS  " .. tostring(ping)) or "MS  N/A"
+			PingLabel.TextColor3 = not ping
+				and Color3.fromRGB(165, 165, 180)
+				or (ping <= 100 and Color3.fromRGB(115, 190, 255)
+					or (ping <= 180 and Color3.fromRGB(255, 205, 105) or Color3.fromRGB(255, 115, 125)))
+
+			statsElapsed = 0
+			statsFrames = 0
+		end
+	end)
+
 	-- LINE
 	local Line = Instance.new("Frame", Top)
 	Line.Name = "Line"
@@ -3075,7 +3179,7 @@ function KuoHub:MakeWindow(config)
 สวัสดีผู้ใช้ทุกคน 👋
 
 ช่วงนี้อาจอัปเดตสคริปต์ช้าหน่อยนะครับ
-เนื่องจากผมกำลังเขียน UI ใหม่ทั้งระบบ
+เนื่องจากผมกำลังเขียนเมนูใหม่ๆทั้งระบบ
 รวมถึงปรับปรุงสคริปต์ทั้งหมดที่เขียนไว้
 และส่วนอื่น ๆ ที่เกี่ยวข้อง
 
