@@ -18,6 +18,8 @@ local Combat = Window:MakeTab({"Combat","sword"})
 
 local Info = Window:MakeTab({"System","history"})
 
+local Fling =Window:MakeTab({"Fling","apple"})
+
 local Setting = Window:MakeTab({"Setting", "Settings"})
   
 Home:Section("Main")  
@@ -48,7 +50,6 @@ local NOCLIP = false
 local AUTO_SHOOT = false  
 local AUTO_KNIFE = false  
 local KILL_AURA = false    
-local MAX_DISTANCE = 1000  
 local AUTO_COIN_COLLECT = false  
 local CHAT_ANNOUNCE = false  
 local Anti_Pling = false  
@@ -507,611 +508,635 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
   
--- =========================  
--- CLEAN OLD CONNECTION  
--- =========================  
-getgenv().KuoESPConnections =  
-getgenv().KuoESPConnections or {}  
-  
-for _,c in pairs(  
-getgenv().KuoESPConnections  
-) do  
-pcall(function()  
-c:Disconnect()  
-end)  
-end  
-  
-table.clear(getgenv().KuoESPConnections)  
-  
--- =========================  
--- SERVICES  
--- =========================  
-local Players =  
-game:GetService("Players")  
-  
-local RunService =  
-game:GetService("RunService")  
-  
-local Camera =  
-workspace.CurrentCamera  
-  
-local player =  
-Players.LocalPlayer  
-  
-ESP_ENABLED =  
-ESP_ENABLED or false  
-  
--- =========================  
--- SETTINGS  
--- =========================  
-local ESP_CONFIG = {  
-  
-MaxDistance = math.huge,    
-  
-ShowNames = true,    
-ShowDistance = true,    
-ShowTracer = true,    
-ShowHealth = true,    
-  
--- 🔥 PLAYER COLOR    
-Highlight = true,    
-  
-FillTransparency = 0.55,    
-OutlineTransparency = 0,  
-  
-}  
-  
--- =========================  
--- ROLE COLORS  
--- =========================  
-local ROLE_COLORS = {  
-  
-Murderer =    
-    Color3.fromRGB(255,0,0),    
-  
-Sheriff =    
-    Color3.fromRGB(0,170,255),    
-  
-Innocent =    
-    Color3.fromRGB(0,255,120),  
-  
-}  
-  
--- =========================  
--- ROLE CACHE  
--- =========================  
-local RoleCache = {}  
-  
--- =========================  
--- UPDATE ROLE  
--- =========================  
-local function updateRole(plr)  
-  
-local role = "Innocent"    
-  
-local char =    
-    plr.Character    
-  
-local bp =    
-    plr:FindFirstChild("Backpack")    
-  
-local function checkContainer(container)    
-  
-    if not container then    
-        return nil    
-    end    
-  
-    for _,tool in ipairs(    
-        container:GetChildren()    
-    ) do    
-  
-        if tool:IsA("Tool") then    
-  
-            local name =    
-                string.lower(tool.Name)    
-  
-            if name == "knife"    
-            or name:find("knife") then    
-  
-                return "Murderer"    
-            end    
-  
-            if name == "gun"    
-            or name:find("gun")    
-            or name:find("revolver") then    
-  
-                return "Sheriff"    
-            end    
-        end    
-    end    
-end    
-  
-local charRole =    
-    checkContainer(char)    
-  
-if charRole then    
-  
-    role = charRole    
-  
-else    
-  
-    local bpRole =    
-        checkContainer(bp)    
-  
-    if bpRole then    
-        role = bpRole    
-    end    
-end    
-  
-RoleCache[plr] = role  
-  
-end  
-  
--- =========================  
--- GET ROLE  
--- =========================  
-local function getRole(plr)  
-  
-return RoleCache[plr]    
-    or "Innocent"  
-  
-end  
-  
--- =========================  
--- ESP CACHE  
--- =========================  
-local ESPCache = {}  
-  
--- =========================  
--- CREATE DRAWINGS  
--- =========================  
-local function createDrawings(plr)  
-  
-if ESPCache[plr] then    
-    return ESPCache[plr]    
-end    
-  
-local cache = {}    
-  
--- 🏷️ NAME    
-cache.Name =    
-    Drawing.new("Text")    
-  
-cache.Name.Center = true    
-cache.Name.Size = 16    
-cache.Name.Outline = true    
-cache.Name.Font = 2    
-  
--- 📏 DISTANCE    
-cache.Distance =    
-    Drawing.new("Text")    
-  
-cache.Distance.Center = true    
-cache.Distance.Size = 13    
-cache.Distance.Outline = true    
-cache.Distance.Font = 2    
-  
--- ❤️ HEALTH    
-cache.Health =    
-    Drawing.new("Text")    
-  
-cache.Health.Center = true    
-cache.Health.Size = 13    
-cache.Health.Outline = true    
-cache.Health.Font = 2    
-  
--- 👀 TRACER    
-cache.Tracer =    
-    Drawing.new("Line")    
-  
-cache.Tracer.Thickness = 1.2    
-  
-ESPCache[plr] = cache    
-  
-return cache  
-  
-end  
-  
--- =========================  
--- HIDE DRAWINGS  
--- =========================  
-local function hideDrawings(cache)  
-  
-if not cache then    
-    return    
-end    
-  
-for _,v in pairs(cache) do    
-    v.Visible = false    
-end  
-  
-end  
-  
--- =========================  
--- REMOVE HIGHLIGHT  
--- =========================  
-local function removeHighlight(char)  
-  
-if not char then    
-    return    
-end    
-  
-local hl =    
-    char:FindFirstChild("KuoHL")    
-  
-if hl then    
-    hl:Destroy()    
-end  
-  
-end  
-  
--- =========================  
--- CREATE HIGHLIGHT  
--- =========================  
-local function createHighlight(  
-char,  
-color  
-)  
-  
-if not ESP_CONFIG.Highlight then    
-    return    
-end    
-  
-local hl =    
-    char:FindFirstChild("KuoHL")    
-  
-if not hl then    
-  
-    hl = Instance.new("Highlight")    
-  
-    hl.Name = "KuoHL"    
-  
-    hl.DepthMode =    
-        Enum.HighlightDepthMode.AlwaysOnTop    
-  
-    hl.Parent = char    
-end    
-  
-hl.FillTransparency =    
-    ESP_CONFIG.FillTransparency    
-  
-hl.OutlineTransparency =    
-    ESP_CONFIG.OutlineTransparency    
-  
-hl.FillColor = color    
-hl.OutlineColor = color  
-  
-end  
-  
--- =========================  
--- REMOVE ESP  
--- =========================  
-local function removeESP(plr)  
-  
-local cache =    
-    ESPCache[plr]    
-  
-if cache then    
-  
-    hideDrawings(cache)    
-  
-    for _,obj in pairs(cache) do    
-        pcall(function()    
-            obj:Remove()    
-        end)    
-    end    
-end    
-  
-ESPCache[plr] = nil    
-  
-if plr.Character then    
-    removeHighlight(plr.Character)    
-end  
-  
-end  
-  
--- =========================  
--- UPDATE ESP  
--- =========================  
-local function updateESP(plr)  
-  
-if plr == player then    
-    return    
-end    
-  
-local char =    
-    plr.Character    
-  
-if not char then    
-    removeESP(plr)    
-    return    
-end    
-  
-local root =    
-    char:FindFirstChild(    
-        "HumanoidRootPart"    
-    )    
-  
-local humanoid =    
-    char:FindFirstChild(    
-        "Humanoid"    
-    )    
-  
-if not root    
-or not humanoid    
-or humanoid.Health <= 0 then    
-  
-    removeESP(plr)    
-    return    
-end    
-  
--- 🔥 ESP OFF = ลบทุกอย่าง    
-if not ESP_ENABLED then    
-  
-    local cache =    
-        ESPCache[plr]    
-  
-    if cache then    
-        hideDrawings(cache)    
-    end    
-  
-    removeHighlight(char)    
-  
-    return    
-end    
-  
-local pos,visible =    
-    Camera:WorldToViewportPoint(    
-        root.Position    
-    )    
-  
-local cache =    
-    createDrawings(plr)    
-  
-if not visible then    
-  
-    hideDrawings(cache)    
-  
-    removeHighlight(char)    
-  
-    return    
-end    
-  
-local role =    
-    getRole(plr)    
-  
-local color =    
-    ROLE_COLORS[role]    
-  
-local distance =    
-    (root.Position    
-    - Camera.CFrame.Position).Magnitude    
-  
--- 🔥 PLAYER COLOR    
-createHighlight(char, color)    
-  
--- =========================    
--- NAME    
--- =========================    
-cache.Name.Visible =    
-    ESP_CONFIG.ShowNames    
-  
-cache.Name.Text =    
-    "["..role.."] "..plr.Name    
-  
-cache.Name.Position =    
-    Vector2.new(    
-        pos.X,    
-        pos.Y - 35    
-    )    
-  
-cache.Name.Color =    
-    color    
-  
--- =========================    
--- DISTANCE    
--- =========================    
-cache.Distance.Visible =    
-    ESP_CONFIG.ShowDistance    
-  
-cache.Distance.Text =    
-    math.floor(distance)    
-    .."m"    
-  
-cache.Distance.Position =    
-    Vector2.new(    
-        pos.X,    
-        pos.Y + 18    
-    )    
-  
-cache.Distance.Color =    
-    color    
-  
--- =========================    
--- HEALTH    
--- =========================    
-cache.Health.Visible =    
-    ESP_CONFIG.ShowHealth    
-  
-cache.Health.Text =    
-    math.floor(humanoid.Health)    
-    .." HP"    
-  
-cache.Health.Position =    
-    Vector2.new(    
-        pos.X,    
-        pos.Y + 34    
-    )    
-  
-cache.Health.Color =    
-    Color3.fromRGB(0,255,0)    
-  
--- =========================    
--- TRACER    
--- =========================    
-cache.Tracer.Visible =    
-    ESP_CONFIG.ShowTracer    
-  
-cache.Tracer.From =    
-    Vector2.new(    
-        Camera.ViewportSize.X / 2,    
-        Camera.ViewportSize.Y    
-    )    
-  
-cache.Tracer.To =    
-    Vector2.new(    
-        pos.X,    
-        pos.Y    
-    )    
-  
-cache.Tracer.Color =    
-    color  
-  
-end  
-  
--- =========================  
--- PLAYER SETUP  
--- =========================  
-local function setupPlayer(plr)  
-  
-if plr == player then    
-    return    
-end    
-  
-updateRole(plr)    
-  
--- CHARACTER ADDED    
-table.insert(    
-    getgenv().KuoESPConnections,    
-  
-    plr.CharacterAdded:Connect(    
-        function(char)    
-  
-            task.wait(0.2)    
-  
-            updateRole(plr)    
-  
-            char.ChildAdded:Connect(    
-                function(obj)    
-  
-                    if obj:IsA("Tool") then    
-                        updateRole(plr)    
-                    end    
-                end    
-            )    
-  
-            char.ChildRemoved:Connect(    
-                function(obj)    
-  
-                    if obj:IsA("Tool") then    
-                        updateRole(plr)    
-                    end    
-                end    
-            )    
-  
-            if ESP_ENABLED then    
-                updateESP(plr)    
-            end    
-        end    
-    )    
-)    
-  
--- CHARACTER REMOVING    
-table.insert(    
-    getgenv().KuoESPConnections,    
-  
-    plr.CharacterRemoving:Connect(    
-        function()    
-            removeESP(plr)    
-        end    
-    )    
-)    
-  
--- BACKPACK    
-local bp =    
-    plr:WaitForChild("Backpack")    
-  
-table.insert(    
-    getgenv().KuoESPConnections,    
-  
-    bp.ChildAdded:Connect(    
-        function(obj)    
-  
-            if obj:IsA("Tool") then    
-                updateRole(plr)    
-            end    
-        end    
-    )    
-)    
-  
-table.insert(    
-    getgenv().KuoESPConnections,    
-  
-    bp.ChildRemoved:Connect(    
-        function(obj)    
-  
-            if obj:IsA("Tool") then    
-                updateRole(plr)    
-            end    
-        end    
-    )    
-)  
-  
-end  
-  
--- =========================  
--- INIT PLAYERS  
--- =========================  
-for _,plr in ipairs(  
-Players:GetPlayers()  
-) do  
-setupPlayer(plr)  
-end  
-  
--- PLAYER ADDED  
-table.insert(  
-getgenv().KuoESPConnections,  
-  
-Players.PlayerAdded:Connect(    
-    setupPlayer    
-)  
-  
-)  
-  
--- PLAYER REMOVED  
-table.insert(  
-getgenv().KuoESPConnections,  
-  
-Players.PlayerRemoving:Connect(    
-    removeESP    
-)  
-  
-)  
-  
--- =========================  
--- MAIN LOOP  
--- =========================  
-table.insert(  
-getgenv().KuoESPConnections,  
-  
-RunService.RenderStepped:Connect(    
-    function()    
-  
-        for _,plr in ipairs(    
-            Players:GetPlayers()    
-        ) do    
-  
-            pcall(function()    
-  
-                updateRole(plr)    
-                updateESP(plr)    
-  
-            end)    
-        end    
-    end    
-)  
-  
-)  
+--==================================================
+-- CLEANUP PREVIOUS INSTANCE (ESP)
+--==================================================
+
+local Env = getgenv()
+
+Env.KuoESPRunning = false
+
+if Env.KuoESPConnections then
+    for _, connection in ipairs(Env.KuoESPConnections) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+end
+
+if Env.KuoESPPlayerConnections then
+    for _, connections in pairs(Env.KuoESPPlayerConnections) do
+        for _, connection in ipairs(connections) do
+            pcall(function()
+                connection:Disconnect()
+            end)
+        end
+    end
+end
+
+Env.KuoESPConnections = {}
+Env.KuoESPPlayerConnections = {}
+Env.KuoESPRunning = true
+
+--==================================================
+-- SERVICES
+--==================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+
+--==================================================
+-- CONFIGURATION
+--==================================================
+
+ESP_ENABLED = ESP_ENABLED or false
+
+local ESP_CONFIG = {
+    MaxDistance = math.huge,
+
+    ShowNames = true,
+    ShowDistance = true,
+    ShowTracer = true,
+    ShowHealth = true,
+
+    Highlight = true,
+
+    FillTransparency = 0.55,
+    OutlineTransparency = 0,
+
+    RoleUpdateInterval = 0.5,
+}
+
+--==================================================
+-- ROLE COLORS
+--==================================================
+
+local ROLE_COLORS = {
+    Murderer = Color3.fromRGB(255, 0, 0),
+    Sheriff = Color3.fromRGB(0, 170, 255),
+    Hero = Color3.fromRGB(255, 200, 0),
+    Innocent = Color3.fromRGB(0, 255, 120),
+}
+
+--==================================================
+-- ROLE CACHE
+--==================================================
+
+local RoleCache = {}
+
+local function GetPlayerRole(plr)
+    if not plr then
+        return "Innocent"
+    end
+
+    return RoleCache[plr.Name] or "Innocent"
+end
+
+function getRole(plr)
+    if not plr then return "Innocent" end
+    return GetPlayerRole(plr)
+end
+
+--==================================================
+-- GET ROLE DATA
+--==================================================
+
+local function GetPlayerData()
+    local remote = ReplicatedStorage:FindFirstChild(
+        "GetPlayerData",
+        true
+    )
+
+    if not remote or not remote:IsA("RemoteFunction") then
+        return nil
+    end
+
+    local success, data = pcall(function()
+        return remote:InvokeServer()
+    end)
+
+    if success and type(data) == "table" then
+        return data
+    end
+
+    return nil
+end
+
+--==================================================
+-- ROLE UPDATE LOOP
+--==================================================
+
+task.spawn(function()
+
+    while Env.KuoESPRunning do
+
+        task.wait(ESP_CONFIG.RoleUpdateInterval)
+
+        if not Env.KuoESPRunning then
+            break
+        end
+
+        local data = GetPlayerData()
+
+        if data then
+
+            local newCache = {}
+
+            for plrName, plrData in pairs(data) do
+
+                if type(plrData) == "table"
+                and not plrData.Dead then
+
+                    local role = plrData.Role
+
+                    if type(role) == "string"
+                    and ROLE_COLORS[role] then
+
+                        newCache[plrName] = role
+
+                    end
+                end
+            end
+
+            RoleCache = newCache
+        end
+    end
+end)
+
+--==================================================
+-- GET ROLE COLORS
+--==================================================
+
+local function GetRoleColor(plr)
+
+    local role = GetPlayerRole(plr)
+
+    return ROLE_COLORS[role]
+        or ROLE_COLORS.Innocent
+
+end
+
+--==================================================
+-- ESP CACHE
+--==================================================
+
+local ESPCache = {}
+
+--==================================================
+-- CREATE DRAWINGS
+--==================================================
+
+local function CreateDrawings(plr)
+
+    if ESPCache[plr] then
+        return ESPCache[plr]
+    end
+
+    local cache = {}
+
+    cache.Name = Drawing.new("Text")
+    cache.Name.Center = true
+    cache.Name.Size = 16
+    cache.Name.Outline = true
+    cache.Name.Font = 2
+
+    cache.Distance = Drawing.new("Text")
+    cache.Distance.Center = true
+    cache.Distance.Size = 13
+    cache.Distance.Outline = true
+    cache.Distance.Font = 2
+
+    cache.Health = Drawing.new("Text")
+    cache.Health.Center = true
+    cache.Health.Size = 13
+    cache.Health.Outline = true
+    cache.Health.Font = 2
+
+    cache.Tracer = Drawing.new("Line")
+    cache.Tracer.Thickness = 1.2
+
+    ESPCache[plr] = cache
+
+    return cache
+end
+
+--==================================================
+-- HIDE DRAWINGS
+--==================================================
+
+local function HideDrawings(cache)
+
+    if not cache then
+        return
+    end
+
+    for _, obj in pairs(cache) do
+        obj.Visible = false
+    end
+end
+
+--==================================================
+-- REMOVE HIGHLIGHT
+--==================================================
+
+local function RemoveHighlight(char)
+
+    if not char then
+        return
+    end
+
+    local highlight = char:FindFirstChild("KuoHL")
+
+    if highlight then
+        highlight:Destroy()
+    end
+end
+
+--==================================================
+-- CREATE HIGHLIGHT
+--==================================================
+
+local function CreateHighlight(char, color)
+
+    if not ESP_CONFIG.Highlight then
+        RemoveHighlight(char)
+        return
+    end
+
+    local highlight = char:FindFirstChild("KuoHL")
+
+    if not highlight then
+
+        highlight = Instance.new("Highlight")
+
+        highlight.Name = "KuoHL"
+
+        highlight.DepthMode =
+            Enum.HighlightDepthMode.AlwaysOnTop
+
+        highlight.Parent = char
+    end
+
+    highlight.FillTransparency =
+        ESP_CONFIG.FillTransparency
+
+    highlight.OutlineTransparency =
+        ESP_CONFIG.OutlineTransparency
+
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+
+end
+
+--==================================================
+-- REMOVE ESP
+--==================================================
+
+local function RemoveESP(plr)
+
+    local cache = ESPCache[plr]
+
+    if cache then
+
+        HideDrawings(cache)
+
+        for _, obj in pairs(cache) do
+
+            pcall(function()
+                obj:Remove()
+            end)
+
+        end
+    end
+
+    ESPCache[plr] = nil
+
+    if plr.Character then
+        RemoveHighlight(plr.Character)
+    end
+
+end
+
+--==================================================
+-- UPDATE ESP
+--==================================================
+
+local function UpdateESP(plr)
+
+    if plr == LocalPlayer then
+        return
+    end
+
+    local char = plr.Character
+
+    if not char then
+        RemoveESP(plr)
+        return
+    end
+
+    local root = char:FindFirstChild(
+        "HumanoidRootPart"
+    )
+
+    local humanoid = char:FindFirstChildOfClass(
+        "Humanoid"
+    )
+
+    if not root or not humanoid
+    or humanoid.Health <= 0 then
+
+        RemoveESP(plr)
+        return
+    end
+
+    -- ESP DISABLED
+
+    if not ESP_ENABLED then
+
+        local cache = ESPCache[plr]
+
+        if cache then
+            HideDrawings(cache)
+        end
+
+        RemoveHighlight(char)
+
+        return
+    end
+
+    -- CAMERA
+
+    local Camera = workspace.CurrentCamera
+
+    if not Camera then
+        return
+    end
+
+    local distance = (
+        root.Position - Camera.CFrame.Position
+    ).Magnitude
+
+    if distance > ESP_CONFIG.MaxDistance then
+
+        local cache = ESPCache[plr]
+
+        if cache then
+            HideDrawings(cache)
+        end
+
+        RemoveHighlight(char)
+
+        return
+    end
+
+    local pos, visible =
+        Camera:WorldToViewportPoint(root.Position)
+
+    local cache = CreateDrawings(plr)
+
+    if not visible then
+
+        HideDrawings(cache)
+        RemoveHighlight(char)
+
+        return
+    end
+
+    -- ROLE
+
+    local role = GetPlayerRole(plr)
+
+    local color = GetRoleColor(plr)
+
+    -- HIGHLIGHT
+
+    CreateHighlight(char, color)
+
+    --==================================================
+    -- NAME
+    --==================================================
+
+    cache.Name.Visible = ESP_CONFIG.ShowNames
+
+    cache.Name.Text =
+        "[" .. role .. "] " .. plr.Name
+
+    cache.Name.Position = Vector2.new(
+        pos.X,
+        pos.Y - 35
+    )
+
+    cache.Name.Color = color
+
+    --==================================================
+    -- DISTANCE
+    --==================================================
+
+    cache.Distance.Visible =
+        ESP_CONFIG.ShowDistance
+
+    cache.Distance.Text =
+        math.floor(distance) .. "m"
+
+    cache.Distance.Position = Vector2.new(
+        pos.X,
+        pos.Y + 18
+    )
+
+    cache.Distance.Color = color
+
+    --==================================================
+    -- HEALTH
+    --==================================================
+
+    cache.Health.Visible =
+        ESP_CONFIG.ShowHealth
+
+    cache.Health.Text =
+        math.floor(humanoid.Health) .. " HP"
+
+    cache.Health.Position = Vector2.new(
+        pos.X,
+        pos.Y + 34
+    )
+
+    cache.Health.Color =
+        Color3.fromRGB(0, 255, 0)
+
+    --==================================================
+    -- TRACER
+    --==================================================
+
+    cache.Tracer.Visible =
+        ESP_CONFIG.ShowTracer
+
+    cache.Tracer.From = Vector2.new(
+        Camera.ViewportSize.X / 2,
+        Camera.ViewportSize.Y
+    )
+
+    cache.Tracer.To = Vector2.new(
+        pos.X,
+        pos.Y
+    )
+
+    cache.Tracer.Color = color
+
+end
+
+--==================================================
+-- PLAYER CONNECTIONS
+--==================================================
+
+local function DisconnectPlayer(plr)
+
+    local connections =
+        Env.KuoESPPlayerConnections[plr]
+
+    if connections then
+
+        for _, connection in ipairs(connections) do
+
+            pcall(function()
+                connection:Disconnect()
+            end)
+
+        end
+
+    end
+
+    Env.KuoESPPlayerConnections[plr] = nil
+
+end
+
+--==================================================
+-- SETUP PLAYER
+--==================================================
+
+local function SetupPlayer(plr)
+
+    if plr == LocalPlayer then
+        return
+    end
+
+    if Env.KuoESPPlayerConnections[plr] then
+        return
+    end
+
+    local connections = {}
+
+    Env.KuoESPPlayerConnections[plr] =
+        connections
+
+    -- CHARACTER ADDED
+
+    table.insert(
+        connections,
+
+        plr.CharacterAdded:Connect(function()
+
+            if not Env.KuoESPRunning then
+                return
+            end
+
+            task.wait(0.2)
+
+            if ESP_ENABLED then
+                pcall(function()
+                    UpdateESP(plr)
+                end)
+            end
+
+        end)
+    )
+
+    -- CHARACTER REMOVING
+
+    table.insert(
+        connections,
+
+        plr.CharacterRemoving:Connect(function()
+
+            RemoveESP(plr)
+
+        end)
+    )
+
+end
+
+--==================================================
+-- INITIALIZE PLAYERS
+--==================================================
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    SetupPlayer(plr)
+end
+
+--==================================================
+-- PLAYER ADDED
+--==================================================
+
+table.insert(
+    Env.KuoESPConnections,
+
+    Players.PlayerAdded:Connect(function(plr)
+
+        SetupPlayer(plr)
+
+    end)
+)
+
+--==================================================
+-- PLAYER REMOVING
+--==================================================
+
+table.insert(
+    Env.KuoESPConnections,
+
+    Players.PlayerRemoving:Connect(function(plr)
+
+        RemoveESP(plr)
+
+        DisconnectPlayer(plr)
+
+        RoleCache[plr.Name] = nil
+
+    end)
+)
+
+--==================================================
+-- MAIN RENDER LOOP
+--==================================================
+
+table.insert(
+    Env.KuoESPConnections,
+
+    RunService.RenderStepped:Connect(function()
+
+        if not Env.KuoESPRunning then
+            return
+        end
+
+        for _, plr in ipairs(Players:GetPlayers()) do
+
+            if plr ~= LocalPlayer then
+
+                pcall(function()
+
+                    UpdateESP(plr)
+
+                end)
+
+            end
+
+        end
+
+    end)
+)
+   
 -- =========================  
 -- 🔫 GUN ESP  
 -- =========================  
@@ -1427,29 +1452,156 @@ end
 end  
 end)  
   
--- =========================  
--- AIMLOCK  
--- =========================  
-local function getMurdererRoot()  
-for _, plr in ipairs(Players:GetPlayers()) do  
-if plr ~= player and plr.Character and getRole(plr) == "Murderer" then  
-return plr.Character:FindFirstChild("HumanoidRootPart")  
-end  
-end  
-end  
-  
-RunService.RenderStepped:Connect(function()  
-if AIMLOCK then  
-if not LOCK_TARGET or not LOCK_TARGET.Parent then  
-LOCK_TARGET = getMurdererRoot()  
-end  
-local cam = workspace.CurrentCamera  
-if LOCK_TARGET then  
-cam.CFrame = CFrame.new(cam.CFrame.Position, LOCK_TARGET.Position)  
-end  
-end  
-end)  
-  
+--==================================================
+-- KUO AIMLOCK + FOV (FIXED - ล็อคตามแบบที่ได้ผลจริง)
+--==================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local Env = getgenv()
+
+AIMLOCK = AIMLOCK or false
+LOCK_TARGET = LOCK_TARGET or nil
+
+local FOV_CONFIG = {
+    Enabled = true,
+    Scale = 0.18,
+    MinRadius = 45,
+    MaxRadius = 180,
+    Thickness = 2,
+    Color = Color3.fromRGB(170, 0, 255),
+    Transparency = 1,
+    Filled = false,
+    NumSides = 64,
+
+    -- false = ล็อคฆาตกรได้ทุกตำแหน่ง (แบบโค้ดที่คุณลองแล้วล็อคติด)
+    -- true  = ล็อคเฉพาะฆาตกรที่อยู่ในวง FOV เท่านั้น
+    LockInsideFOVOnly = false,
+
+    -- ล็อคส่วนไหน: "Head" (เล็งหัว) หรือ "HumanoidRootPart"
+    AimPart = "Head",
+}
+
+--==================================================
+-- CLEANUP รอบเก่า กันวาดซ้ำ/ล็อคซ้อน
+--==================================================
+
+if Env.KuoFOVCleanup then
+    pcall(function() Env.KuoFOVCleanup() end)
+end
+
+--==================================================
+-- FOV CIRCLE
+--==================================================
+
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Visible = false
+FOVCircle.Radius = FOV_CONFIG.MinRadius
+FOVCircle.Thickness = FOV_CONFIG.Thickness
+FOVCircle.NumSides = FOV_CONFIG.NumSides
+FOVCircle.Color = FOV_CONFIG.Color
+FOVCircle.Transparency = FOV_CONFIG.Transparency
+FOVCircle.Filled = FOV_CONFIG.Filled
+
+local function CalculateFOVRadius()
+    local cam = workspace.CurrentCamera
+    if not cam then return FOV_CONFIG.MinRadius end
+
+    local viewport = cam.ViewportSize
+    local shortestSide = math.min(viewport.X, viewport.Y)
+    return math.clamp(shortestSide * FOV_CONFIG.Scale, FOV_CONFIG.MinRadius, FOV_CONFIG.MaxRadius)
+end
+
+local function IsInsideFOV(worldPosition)
+    local cam = workspace.CurrentCamera
+    if not cam then return false end
+
+    local screenPos, visible = cam:WorldToViewportPoint(worldPosition)
+    if not visible then return false end
+
+    local center = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+    return (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude <= CalculateFOVRadius()
+end
+
+--==================================================
+-- หาเป้าหมายฆาตกร (ใช้ getRole ตัวเดียวกับที่คุณล็อคติด)
+--==================================================
+
+local function getMurdererRoot()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local root = plr.Character:FindFirstChild("HumanoidRootPart")
+
+            if root and hum and hum.Health > 0 and getRole(plr) == "Murderer" then
+                -- ถ้าเปิดโหมดล็อคเฉพาะในวง FOV ค่อยเช็คตรงนี้
+                if not FOV_CONFIG.LockInsideFOVOnly or IsInsideFOV(root.Position) then
+                    return root
+                end
+            end
+        end
+    end
+    return nil
+end
+
+--==================================================
+-- MAIN LOOP (ล็อคกล้อง + วาดวง FOV ใน RenderStepped เดียว)
+--==================================================
+
+local aimlockConnection
+aimlockConnection = RunService.RenderStepped:Connect(function()
+    local cam = workspace.CurrentCamera
+
+    -- วาดวง FOV
+    if cam then
+        local viewport = cam.ViewportSize
+        FOVCircle.Position = Vector2.new(viewport.X / 2, viewport.Y / 2)
+        FOVCircle.Radius = CalculateFOVRadius()
+        FOVCircle.Visible = (AIMLOCK == true) and FOV_CONFIG.Enabled
+    else
+        FOVCircle.Visible = false
+    end
+
+    -- ล็อคกล้อง (ตรรกะเดิมของคุณที่ล็อคติด)
+    if AIMLOCK then
+        if not LOCK_TARGET or not LOCK_TARGET.Parent then
+            LOCK_TARGET = getMurdererRoot()
+        end
+
+        -- เช็คเพิ่มว่าเป้าหมายยังไม่ตาย
+        if LOCK_TARGET and LOCK_TARGET.Parent then
+            local hum = LOCK_TARGET.Parent:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health <= 0 then
+                LOCK_TARGET = getMurdererRoot()
+            end
+        end
+
+        if LOCK_TARGET and LOCK_TARGET.Parent and cam then
+            local char = LOCK_TARGET.Parent
+            local aimPart = char:FindFirstChild(FOV_CONFIG.AimPart) or LOCK_TARGET
+            cam.CFrame = CFrame.new(cam.CFrame.Position, aimPart.Position)
+        end
+    else
+        LOCK_TARGET = nil
+    end
+end)
+
+--==================================================
+-- CLEANUP
+--==================================================
+
+Env.KuoFOVCleanup = function()
+    if aimlockConnection then
+        aimlockConnection:Disconnect()
+        aimlockConnection = nil
+    end
+    if FOVCircle then
+        FOVCircle.Visible = false
+        pcall(function() FOVCircle:Remove() end)
+    end
+end
 -- =========================  
 -- 🔪 AUTO KNIFE + AUTO EQUIP (FINAL FIX)  
 -- =========================  
@@ -1543,32 +1695,61 @@ end
   
 end  
   
--- =========================  
--- 🎯 FIND TARGET  
--- =========================  
-local function getNearestEnemy()  
-local hrp = getHRP()  
-if not hrp then return nil end  
-  
-local closest = nil  
-local distMin = MAX_DISTANCE  
-  
-for _, plr in pairs(Players:GetPlayers()) do  
-if plr ~= player and plr.Character then  
-local root = plr.Character:FindFirstChild("HumanoidRootPart")  
-if root then  
-local dist = (hrp.Position - root.Position).Magnitude  
-if dist < distMin then  
-distMin = dist  
-closest = plr  
-end  
-end  
-end  
-end  
-  
-return closest  
-  
-end    
+
+--==================================================
+-- FIND NEAREST ENEMY
+-- NO DISTANCE LIMIT
+--==================================================
+
+local function getNearestEnemy()
+
+    local hrp = getHRP()
+
+    if not hrp then
+        return nil
+    end
+
+    local closest = nil
+    local distMin = math.huge
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+
+        if plr ~= player and plr.Character then
+
+            local root =
+                plr.Character:FindFirstChild(
+                    "HumanoidRootPart"
+                )
+
+            local humanoid =
+                plr.Character:FindFirstChildOfClass(
+                    "Humanoid"
+                )
+
+            if root and humanoid
+            and humanoid.Health > 0 then
+
+                local dist = (
+                    hrp.Position - root.Position
+                ).Magnitude
+
+                if dist < distMin then
+
+                    distMin = dist
+                    closest = plr
+
+                end
+
+            end
+
+        end
+
+    end
+
+    return closest
+
+end
+
 -- =========================  
 -- 🔁 AUTO KNIFE LOOP (FIX)  
 -- =========================  
@@ -1661,128 +1842,321 @@ task.spawn(function()
   
     end  
 end)
-  
-local TweenService = game:GetService("TweenService")  
-  
-local COIN_SPEED = 30  
-local SAFE_DISTANCE = 40  
-local STUCK_TIME = 1  
-  
-local currentTarget = nil  
-local lastMoveTime = tick()  
-local lastPos = nil  
-  
--- 🔍 หาเหรียญแบบฉลาด (หลบคน)  
-local function getSmartCoin(root)  
-local bestCoin = nil  
-local bestScore = math.huge  
-  
-for _, coin in ipairs(workspace:GetDescendants()) do  
-if (coin.Name == "Coin" or coin.Name == "Coin_Server") and coin:IsA("BasePart") then  
-  
-local dist = (coin.Position - root.Position).Magnitude  
-  
--- 🧠 เช็คศัตรูใกล้เหรียญ  
-local danger = 0  
-for _, plr in ipairs(Players:GetPlayers()) do  
-if plr ~= player and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then  
-local d = (plr.Character.HumanoidRootPart.Position - coin.Position).Magnitude  
-if d < SAFE_DISTANCE then  
-danger = danger + (SAFE_DISTANCE - d)  
-end  
-end  
-end  
-  
--- 🎯 score ต่ำ = ดี  
-local score = dist + (danger * 5)  
-  
-if score < bestScore then  
-bestScore = score  
-bestCoin = coin  
-end  
-  
-end  
-  
-end  
-  
-return bestCoin  
-  
-end  
-  
--- 🚀 Tween Fly (เนียน + กันแบน)  
-local function tweenTo(root, pos)  
-local dist = (root.Position - pos).Magnitude  
-local time = dist / COIN_SPEED  
-  
-local tween = TweenService:Create(  
-root,  
-TweenInfo.new(time, Enum.EasingStyle.Linear),  
-{CFrame = CFrame.new(pos)}  
-)  
-  
-tween:Play()  
-return tween  
-  
-end  
-  
--- 🔥 LOOP  
-task.spawn(function()  
-while task.wait(0.01) do  
-if not AUTO_COIN_COLLECT then continue end  
-  
-local char = player.Character  
-local root = char and char:FindFirstChild("HumanoidRootPart")  
-if not root then continue end  
-  
--- ❗ ปิด Fly ปกติ  
-if flying then  
-setFly(false)  
-end  
-  
--- 🎯 ล็อคเป้าหมาย  
-if not currentTarget or not currentTarget.Parent then  
-currentTarget = getSmartCoin(root)  
-end  
-  
-if not currentTarget then continue end  
-  
-local targetPos = currentTarget.Position + Vector3.new(0, 2, 0)  
-  
--- 🚀 Tween ไปหา  
-local tween = tweenTo(root, targetPos)  
-  
--- 🧠 Anti Stuck  
-local startTime = tick()  
-lastPos = root.Position  
-  
-while tween.PlaybackState == Enum.PlaybackState.Playing do  
-task.wait(0.01)  
-  
-if not AUTO_COIN_COLLECT then  
-tween:Cancel()  
-break  
-end  
-  
--- 🧱 ติด = วาร์ป  
-if (root.Position - lastPos).Magnitude < 1 then  
-if tick() - startTime > STUCK_TIME then  
-root.CFrame = CFrame.new(targetPos)  
-break  
-end  
-else  
-startTime = tick()  
-lastPos = root.Position  
-end  
-  
-end  
-  
--- 🔄 รีเซ็ตเป้าหมาย  
-currentTarget = nil  
-  
-end  
-  
-end)  
-  
+
+--==================================================
+-- AUTO COIN COLLECT: TWEEN + ROUTE PLANNER
+-- (ไม่จำกัดความสูง ใช้ BodyVelocity กันแรงโน้มถ่วง)
+--==================================================
+
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local Env = getgenv()
+
+local COIN_SPEED = 30        -- slider ด้านล่างปรับค่านี้
+local SAFE_DISTANCE = 20     -- ระยะหลบคนใกล้เหรียญ
+local TWEEN_OFFSET_Y = 1     -- จุดจอดสูงกว่าจุดกึ่งกลางเหรียญกี่ studs (ใส่ 0 = ตรงกลางเหรียญพอดี)
+local PICKUP_WAIT = 0.15     -- เวลารอเหรียญดูดเข้าตัวต่อจุด
+
+local ROUTE_SIZE = 8         -- จำนวนเหรียญที่วางแผนล่วงหน้าในคิว
+local REPLAN_INTERVAL = 4    -- วางแผนคิวใหม่เมื่อคิวใกล้หมดหลังผ่านไปกี่วินาที
+
+-- กัน Loop เก่าซ้อนเวลากดสลับหรือ Execute ซ้ำ
+Env.KuoCoinSession = (Env.KuoCoinSession or 0) + 1
+local session = Env.KuoCoinSession
+
+local route = {}
+local lastPlanTime = 0
+local currentTween = nil
+local currentBV = nil
+local runningNow = false
+local trackedChar = nil
+
+--==================================================
+-- UTILITIES
+--==================================================
+
+local function getCoinPart(obj)
+    if obj.Name ~= "Coin_Server" then return nil end
+    -- ไม่เอาเหรียญที่ถูกถืออยู่ใน Backpack หรือ Character
+    if obj:FindFirstAncestorOfClass("Backpack") then return nil end
+    if obj:IsA("BasePart") then return obj end
+    return obj:FindFirstChild("Coin") or obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function setSelfCollision(char, state)
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.CanCollide = state
+        end
+    end
+end
+
+local function getDangerScore(pos)
+    local danger = 0
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character then
+            local otherRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+            if otherRoot then
+                local d = (otherRoot.Position - pos).Magnitude
+                if d < SAFE_DISTANCE then
+                    danger = danger + (SAFE_DISTANCE - d)
+                end
+            end
+        end
+    end
+    return danger
+end
+
+--==================================================
+-- แรงกันแรงโน้มถ่วง (ทำให้ลอยนิ่งได้ทุกความสูง ไม่ต้องมี Min Y)
+--==================================================
+
+local function startPhysicsHold(root, hum)
+    if currentBV then
+        pcall(function() currentBV:Destroy() end)
+        currentBV = nil
+    end
+
+    if hum then
+        hum.AutoRotate = false
+        hum.PlatformStand = true
+    end
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "KuoCoinHoldVelocity"
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.P = 1e6
+    bv.Velocity = Vector3.zero
+    bv.Parent = root
+    currentBV = bv
+end
+
+local function stopPhysicsHold(char, hum)
+    if currentBV then
+        pcall(function() currentBV:Destroy() end)
+        currentBV = nil
+    end
+
+    if hum then
+        hum.PlatformStand = false
+        hum.AutoRotate = true
+        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+
+    if char and NOCLIP ~= true then
+        setSelfCollision(char, true)
+    end
+end
+
+--==================================================
+-- 1. ROUTE PLANNER (วางแผนลำดับเหรียญล่วงหน้า ไม่จำกัดความสูง)
+--==================================================
+
+local function planRoute(root)
+    local candidates = {}
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        local part = getCoinPart(obj)
+        if part and part.Parent then
+            -- ไม่กรองตำแหน่ง Y เลย ชั้นไหน สูงแค่ไหนก็รวมเข้าแผนได้
+            table.insert(candidates, part)
+        end
+    end
+
+    local planned = {}
+    local cursor = root.Position
+
+    for _ = 1, ROUTE_SIZE do
+        local bestIdx = nil
+        local bestCost = math.huge
+
+        for i, coin in ipairs(candidates) do
+            local pos = coin.Position
+            local dist = (pos - cursor).Magnitude
+            local cost = dist + (getDangerScore(pos) * 2)
+
+            if cost < bestCost then
+                bestCost = cost
+                bestIdx = i
+            end
+        end
+
+        if not bestIdx then break end
+
+        local chosen = table.remove(candidates, bestIdx)
+        table.insert(planned, chosen)
+        cursor = chosen.Position
+    end
+
+    return planned
+end
+
+--==================================================
+-- 2. TWEEN CONTROLLER
+--==================================================
+
+local function cancelCurrentTween()
+    if currentTween then
+        pcall(function() currentTween:Cancel() end)
+        currentTween = nil
+    end
+end
+
+local function tweenToPosition(root, targetPos)
+    cancelCurrentTween()
+
+    local dist = (targetPos - root.Position).Magnitude
+    if dist < 0.1 then return true end
+
+    local duration = math.max(0.05, dist / math.max(COIN_SPEED, 5))
+
+    -- หันหน้าไปทางที่บิน โดยให้ตัวตั้งตรงไม่มุดหัวลง
+    local flatDir = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
+    if flatDir.Magnitude < 0.05 then
+        local look = root.CFrame.LookVector
+        flatDir = Vector3.new(look.X, 0, look.Z)
+    end
+    if flatDir.Magnitude < 0.05 then flatDir = Vector3.new(0, 0, -1) end
+
+    local goalCF = CFrame.lookAt(targetPos, targetPos + flatDir.Unit)
+    local tween = TweenService:Create(
+        root,
+        TweenInfo.new(duration, Enum.EasingStyle.Linear),
+        { CFrame = goalCF }
+    )
+    currentTween = tween
+    tween:Play()
+
+    local deadline = tick() + duration + 2
+    while tween.PlaybackState == Enum.PlaybackState.Playing do
+        task.wait(0.03)
+
+        if not AUTO_COIN_COLLECT or session ~= Env.KuoCoinSession then
+            tween:Cancel()
+            return false
+        end
+
+        if not (root and root.Parent) then
+            tween:Cancel()
+            return false
+        end
+
+        -- กันเหรียญถูกคนอื่นเก็บไปแล้วตอนกำลังบินไป ให้ข้ามไปคิวถัดไปเลย
+        if tick() > deadline then
+            tween:Cancel()
+            return false
+        end
+    end
+
+    local done = (tween.PlaybackState == Enum.PlaybackState.Completed)
+    tween:Cancel()
+
+    -- จับตำแหน่งที่ลงจอดไว้ ค้างไว้ตอนรอเหรียญดูด กันเลื่อนนิดๆ
+    if done and root.Parent then
+        local holdCF = root.CFrame
+        local waitStart = tick()
+        while tick() - waitStart < PICKUP_WAIT do
+            if not AUTO_COIN_COLLECT or session ~= Env.KuoCoinSession then break end
+            if root.Parent then
+                root.CFrame = holdCF
+            end
+            task.wait(0.03)
+        end
+    end
+
+    return done
+end
+
+local function stopAndCleanup()
+    runningNow = false
+    cancelCurrentTween()
+    route = {}
+
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    stopPhysicsHold(char, hum)
+end
+
+player.CharacterAdded:Connect(function()
+    trackedChar = nil
+    route = {}
+end)
+
+--==================================================
+-- 3. MAIN ROUTE EXECUTION LOOP
+--==================================================
+
+task.spawn(function()
+    while session == Env.KuoCoinSession do
+        task.wait(0.05)
+
+        if not AUTO_COIN_COLLECT then
+            if runningNow then
+                stopAndCleanup()
+            end
+        else
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+            if char and root and hum then
+                -- เริ่มใหม่ หรือเกิดใหม่หลังตาย -> ตั้งค่าร่างและวางแผนใหม่
+                if not runningNow or trackedChar ~= char then
+                    runningNow = true
+                    trackedChar = char
+
+                    if Flying then pcall(function() setFly(false) end) end
+                    setSelfCollision(char, false)
+                    startPhysicsHold(root, hum)
+
+                    route = planRoute(root)
+                    lastPlanTime = tick()
+                end
+
+                -- ถ้า user เปิด NoClip แยก ก็ไม่เป็นไร แต่เราคุม collision ตัวเองให้ปลอดภัยตลอด
+                setSelfCollision(char, false)
+
+                -- เอาเหรียญที่ถูกเก็บไปแล้ว/หายไป ออกจากคิว
+                for i = #route, 1, -1 do
+                    local p = route[i]
+                    if not (p and p.Parent) then
+                        table.remove(route, i)
+                    end
+                end
+
+                -- วางแผนใหม่เมื่อคิวหมด หรือคิวใกล้หมดและครบเวลา
+                if #route == 0 or (#route <= 2 and tick() - lastPlanTime >= REPLAN_INTERVAL) then
+                    route = planRoute(root)
+                    lastPlanTime = tick()
+                end
+
+                local target = route[1]
+                if target and target.Parent then
+                    -- ไปที่ตำแหน่งเหรียญเลยตามระดับความสูงจริงของเหรียญนั้น
+                    local targetPos = target.Position + Vector3.new(0, TWEEN_OFFSET_Y, 0)
+
+                    tweenToPosition(root, targetPos)
+
+                    -- ตัดคิวนี้ออก ไปคิวถัดไปตามแผน
+                    if route[1] == target then
+                        table.remove(route, 1)
+                    end
+                else
+                    task.wait(0.2)
+                end
+            else
+                task.wait(0.2)
+            end
+        end
+    end
+
+    if runningNow then
+        stopAndCleanup()
+    end
+end)
+
 -- =========================  
 -- 📢 CHAT ANNOUNCE (FIXED)  
 -- =========================  
@@ -1898,7 +2272,7 @@ end
 -- MAIN LOOP (TOGGLE CONTROL)  
 -- =========================  
 task.spawn(function()  
-while task.wait(0.01) do  
+while task.wait(0.5) do  
 if Anti_Pling then  
 for _, plr in ipairs(Players:GetPlayers()) do  
 if plr.Character then  
@@ -2334,7 +2708,7 @@ end)
 Info:Section("📌 KuoHub Information | ข้อมูลสคริปต์")
 
 Info:Button({
-Title = "📅 Last Update | อัปเดตล่าสุด :17/12/2026",
+Title = "📅 Last Update | อัปเดตล่าสุด :20/12/2026",
 Callback = function()
 end
 })
@@ -2346,7 +2720,7 @@ end
 })
 
 Info:Button({
-Title = "⚡ Script Version | เวอร์ชันสคริปต์ : v10.1 FUTURISTIC",
+Title = "⚡ Script Version | เวอร์ชันสคริปต์ : v11.2 ultra+",
 Callback = function()
 end
 })
@@ -2356,6 +2730,249 @@ Title = "🛠 Status : ✔️| สถานะ : Stable✔️",
 Callback = function()
 end
 })
+
+-- =========================  
+-- Fling  
+-- =========================  
+
+local Players = game:GetService('Players')
+local ReplicatedStorage = game:GetService('ReplicatedStorage')
+
+local p = Players.LocalPlayer
+local GetPlayerData = ReplicatedStorage:FindFirstChild('GetPlayerData', true)
+
+local FlingActive = false
+local FlingAllActive = false
+local flingSession = 0 -- ตัวนับเซสชัน ใช้ยกเลิกการฟลิงระหว่างทาง
+
+getgenv().OldPos = nil
+getgenv().FPDH = workspace.FallenPartsDestroyHeight
+
+local function SkidFling(g, sessionId)
+    local h = p.Character
+    local i = h and h:FindFirstChildOfClass('Humanoid')
+    local j = i and i.RootPart
+    local k = g.Character
+
+    --// ตรวจสอบทุกอย่างก่อน ถ้าไม่ผ่านให้ออกทันที (ยังไม่แตะกล้อง)
+    if not (h and i and j and k) then return end
+
+    local l = k:FindFirstChildOfClass('Humanoid')
+    local m = l and l.RootPart
+    local n = k:FindFirstChild('Head')
+
+    if not l or l.Health <= 0 then return end
+    if not m or not m.Parent then return end
+    if l.Sit then return end
+    if not k:FindFirstChildWhichIsA('BasePart') then return end
+
+    local o = k:FindFirstChildOfClass('Accessory')
+    local q = o and o:FindFirstChild('Handle')
+
+    --// ผ่านการตรวจสอบแล้ว ค่อยเปลี่ยนกล้อง
+    if j.Velocity.Magnitude < 50 then
+        getgenv().OldPos = j.CFrame
+    end
+
+    if n then
+        workspace.CurrentCamera.CameraSubject = n
+    elseif q then
+        workspace.CurrentCamera.CameraSubject = q
+    else
+        workspace.CurrentCamera.CameraSubject = l
+    end
+
+    local function r(part, offset, rot)
+        j.CFrame = CFrame.new(part.Position) * offset * rot
+        h:SetPrimaryPartCFrame(CFrame.new(part.Position) * offset * rot)
+        j.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
+        j.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
+    end
+
+    local function spin(part)
+        local duration, startTime, rot = 2, tick(), 0
+
+        repeat
+            -- หยุดทันทีถ้า: กด Stop / เซสชันเปลี่ยน / เป้าหมายตาย / ตัวเราไม่พร้อม
+            if not FlingActive or flingSession ~= sessionId then break end
+            if not (part and part.Parent and l and l.Health > 0 and j and j.Parent) then break end
+
+            if part.Velocity.Magnitude < 50 then
+                rot = rot + 100
+
+                r(part, CFrame.new(0, 1.5, 0) + l.MoveDirection * part.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0) + l.MoveDirection * part.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, 1.5, 0) + l.MoveDirection * part.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0) + l.MoveDirection * part.Velocity.Magnitude / 1.25, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, 1.5, 0) + l.MoveDirection, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0) + l.MoveDirection, CFrame.Angles(math.rad(rot), 0, 0))
+                task.wait()
+            else
+                r(part, CFrame.new(0, 1.5, l.WalkSpeed), CFrame.Angles(math.rad(90), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, -l.WalkSpeed), CFrame.Angles(0, 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, 1.5, l.WalkSpeed), CFrame.Angles(math.rad(90), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(90), 0, 0))
+                task.wait()
+                r(part, CFrame.new(0, -1.5, 0), CFrame.Angles(0, 0, 0))
+                task.wait()
+            end
+        until tick() > startTime + duration
+    end
+
+    workspace.FallenPartsDestroyHeight = 0 / 0
+
+    local bv = Instance.new('BodyVelocity')
+    bv.Parent = j
+    bv.Velocity = Vector3.new(0, 0, 0)
+    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+
+    i:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+
+    if m then
+        spin(m)
+    elseif n then
+        spin(n)
+    elseif q then
+        spin(q)
+    end
+
+    bv:Destroy()
+    i:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+
+    workspace.CurrentCamera.CameraSubject = i
+
+    -- คืนตำแหน่งเฉพาะตอนยังอยู่ในเซสชันเดิม (กันการวนลูปคืนตำแหน่งซ้ำ)
+    if getgenv().OldPos and flingSession == sessionId then
+        local restoreStart = tick()
+
+        repeat
+            j.CFrame = getgenv().OldPos * CFrame.new(0, 0.5, 0)
+            h:SetPrimaryPartCFrame(getgenv().OldPos * CFrame.new(0, 0.5, 0))
+            i:ChangeState('GettingUp')
+
+            for _, v in pairs(h:GetChildren())do
+                if v:IsA('BasePart') then
+                    v.Velocity, v.RotVelocity = Vector3.new(), Vector3.new()
+                end
+            end
+
+            task.wait()
+        until (j.Position - getgenv().OldPos.p).Magnitude < 25 or tick() > restoreStart + 3
+
+        workspace.FallenPartsDestroyHeight = getgenv().FPDH
+    end
+end
+
+local function setStatus() end
+local function idleLater() end
+
+local function FlingByRole(role)
+    if FlingActive then
+        return
+    end
+
+    local target
+    local success, data = pcall(function()
+        return GetPlayerData:InvokeServer()
+    end)
+
+    if success and data then
+        for _, plr in pairs(Players:GetPlayers())do
+            if plr ~= p and plr:GetAttribute('Alive') == true then
+                local info = data[plr.Name]
+                if info and info.Role == role then
+                    target = plr
+                    break
+                end
+            end
+        end
+    end
+
+    if not target then
+        return
+    end
+
+    flingSession = flingSession + 1
+    local sid = flingSession
+    FlingActive = true
+
+    task.spawn(function()
+        pcall(SkidFling, target, sid)
+        FlingActive = false
+
+        if workspace.CurrentCamera and p.Character then
+            workspace.CurrentCamera.CameraSubject = p.Character:FindFirstChildOfClass('Humanoid')
+        end
+    end)
+end
+
+local function FlingAll()
+    if FlingActive then
+        return
+    end
+
+    --// เก็บรายชื่อเหยื่อล่วงหน้า ตรวจสอบความพร้อมตั้งแต่ตอนนี้
+    local victims = {}
+    for _, plr in pairs(Players:GetPlayers())do
+        if plr ~= p and plr:GetAttribute('Alive') == true and plr.Character
+            and plr.Character:FindFirstChildOfClass('Humanoid')
+            and plr.Character:FindFirstChildOfClass('Humanoid').Health > 0
+            and plr.Character:FindFirstChild('HumanoidRootPart') then
+            table.insert(victims, plr)
+        end
+    end
+
+    if #victims == 0 then
+        return
+    end
+
+    flingSession = flingSession + 1
+    local sid = flingSession
+    FlingActive = true
+    FlingAllActive = true
+
+    task.spawn(function()
+        for index, plr in ipairs(victims)do
+            -- หยุดทันทีถ้ากด Stop
+            if not FlingAllActive or flingSession ~= sid then break end
+
+            -- ตรวจว่าตัวเองยังพร้อมฟลิง
+            if not (p.Character and p.Character:FindFirstChildOfClass('Humanoid')
+                and p.Character:FindFirstChildOfClass('Humanoid').RootPart) then
+                break
+            end
+
+            pcall(SkidFling, plr, sid)
+
+            task.wait(0.6)
+        end
+
+        FlingActive = false
+        FlingAllActive = false
+
+        if workspace.CurrentCamera and p.Character then
+            workspace.CurrentCamera.CameraSubject = p.Character:FindFirstChildOfClass('Humanoid')
+        end
+    end)
+end
+
+local function StopFling()
+    flingSession = flingSession + 1 -- ยกเลิกลูปทุกเซสชันที่กำลังทำงาน
+    FlingActive = false
+    FlingAllActive = false
+end
 
 -- =========================  
 -- UI  
@@ -2378,9 +2995,15 @@ Home:Toggle({
 	
 Home:Toggle({Title="Auto Warp Gun",Desc="วาร์ปเก็บปืน",Callback=function(v) AUTO_WARP_GUN=v end})  
 Home:Toggle({Title="Infinite Jump",Desc="กระโดดไม่จำกัด",Callback=function(v) INFINITE_JUMP=v end})  
-Home:Toggle({Title="NoClip",Desc="ทะลุกำแพง",Callback=function(v) NOCLIP=v end})  
-  
-Combat:Toggle({Title="Aim Lock",Desc="ล็อคฆาตกร",Callback=function(v) AIMLOCK=v LOCK_TARGET=nil end})  
+Home:Toggle({Title="NoClip",Desc="ทะลุกำแพง",Callback=function(v) NOCLIP=v end})    
+Combat:Toggle({
+    Title = "Aim Lock",
+    Desc = "ล็อคฆาตกร+FOV",
+    Callback = function(v)
+        AIMLOCK = v
+        LOCK_TARGET = nil
+    end
+})
 Combat:Toggle({Title="Auto Shoot",Desc="ยิงออโต้",Callback=function(v) AUTO_SHOOT=v end})  
 Combat:Toggle({  
 Title="Auto Knife",  
@@ -2436,6 +3059,42 @@ Callback = function(v)
 applyInvisible(v)  
 end  
 })  
+
+Fling:Toggle({
+    Title = "Fling Murderer",
+    Desc = "ปลิงผู้เล่นที่เป็นฆาตกร",
+    Callback = function(v)
+        if v then
+            FlingByRole("Murderer")
+        else
+            StopFling()
+        end
+    end
+})
+
+Fling:Toggle({
+    Title = "Fling Sheriff",
+    Desc = "ปลิงผู้เล่นที่เป็นนายอำเภอ",
+    Callback = function(v)
+        if v then
+            FlingByRole("Sheriff")
+        else
+            StopFling()
+        end
+    end
+})
+
+Fling:Toggle({
+    Title = "Fling All Players",
+    Desc = "ปลิงผู้เล่นทั้งหมด",
+    Callback = function(v)
+        if v then
+            FlingAll()
+        else
+            StopFling()
+        end
+    end
+})
 
 -- Toggle แยกต่างหากใน Tab Setting
 Setting:Toggle({
@@ -2546,6 +3205,6 @@ end
 -- KEY  
 UIS.InputBegan:Connect(function(i,g)  
 if not g and i.KeyCode == Enum.KeyCode.F then  
-SetFly(not Flying)  
+setFly(not Flying)  
 end  
 end)
