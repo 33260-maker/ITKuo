@@ -2324,7 +2324,7 @@ function KuoHub:MakeWindow(config)
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
 
 		local Layout = Instance.new("UIListLayout", Page)
-		Layout.Padding = UDim2.new(0,8)
+		Layout.Padding = UDim.new(0,8)
 		Layout.SortOrder = Enum.SortOrder.LayoutOrder
 
 		-- ===== PER-TAB SCROLL AREA CALCULATION =====
