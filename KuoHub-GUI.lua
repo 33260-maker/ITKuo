@@ -1109,17 +1109,16 @@ function Responsive:UpdateScrolls()
 			continue
 		end
 		local Layout = Scroll:FindFirstChildOfClass("UIListLayout") or Scroll:FindFirstChildOfClass("UIGridLayout")
-		if Layout and not Scroll:GetAttribute("KuoPerTabScroll") then
+		if Layout then
 			local Height
 			if Layout:IsA("UIGridLayout") then
-				Height = Layout.AbsoluteContentSize.Y + 8
+				Height = Layout.AbsoluteContentSize.Y + Layout.CellPadding.Y.Offset
 			else
-				-- AbsoluteContentSize already includes UIListLayout.Padding.
-				Height = Layout.AbsoluteContentSize.Y + 8
+				Height = Layout.AbsoluteContentSize.Y + Layout.Padding.Offset
 			end
 			if Height ~= Data.LastCanvas then
 				Data.LastCanvas = Height
-				Scroll.CanvasSize = UDim2.new(0, 0, 0, Height)
+				Scroll.CanvasSize = UDim2.new(0, 0, 0, Height + 8)
 			end
 		end
 	end
@@ -2319,49 +2318,42 @@ function KuoHub:MakeWindow(config)
 		Page.Active = true
 		Page.ScrollingEnabled = true
 		Page.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-		-- Use a per-page canvas so short tabs cannot inherit excess scroll space.
-		-- The canvas is refreshed after UIListLayout has completed its layout pass.
+		-- คำนวณพื้นที่เลื่อนแยกกันในแต่ละ Tab (ไม่พึ่ง AutomaticCanvasSize)
 		Page.AutomaticCanvasSize = Enum.AutomaticSize.None
-		Page:SetAttribute("KuoPerTabScroll", true)
 		Page.CanvasSize = UDim2.new(0, 0, 0, 0)
-		Page.CanvasPosition = Vector2.new(0, 0)
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
-		
+
 		local Layout = Instance.new("UIListLayout", Page)
-		Layout.Padding = UDim.new(0,8)
+		Layout.Padding = UDim2.new(0,8)
 		Layout.SortOrder = Enum.SortOrder.LayoutOrder
-		
-		local canvasUpdateQueued = false
+
+		-- ===== PER-TAB SCROLL AREA CALCULATION =====
+		-- คำนวณพื้นที่เลื่อนของ Tab นี้เฉพาะ จากเนื้อหาจริงของ Layout
 		local function UpdatePageCanvas()
-			local contentHeight = math.ceil(Layout.AbsoluteContentSize.Y)
-			-- Each Tab uses only its own layout height, with a small bottom inset.
-			local canvasHeight = math.max(0, contentHeight + 8)
-			Page.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
-			local maxY = math.max(0, canvasHeight - Page.AbsoluteWindowSize.Y)
-			if Page.CanvasPosition.Y > maxY then
-				Page.CanvasPosition = Vector2.new(0, maxY)
+			if not Page or not Page.Parent then return end
+			local h = Layout.AbsoluteContentSize.Y + Layout.Padding.Offset + 10
+			Page.CanvasSize = UDim2.new(0, 0, 0, math.max(h, Page.AbsoluteWindowSize.Y))
+		end
+
+		-- คำนวณใหม่เมื่อเนื้อหาเปลี่ยน (เพิ่ม/ลบ element หรือขนาด Layout เปลี่ยน)
+		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+			task.defer(UpdatePageCanvas)
+		end)
+		Page.ChildAdded:Connect(function(child)
+			task.defer(UpdatePageCanvas)
+			-- Dropdown ที่ขยายตัวจะทำให้ Holder ใหญ่ขึ้น ต้องติดตามขนาดของมันด้วย
+			if child:IsA("GuiObject") then
+				child:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+					task.defer(UpdatePageCanvas)
+				end)
 			end
-		end
-		
-		local function QueuePageCanvasUpdate()
-			if canvasUpdateQueued then return end
-			canvasUpdateQueued = true
-			task.defer(function()
-				-- Wait for Roblox to finish recalculating UIListLayout, especially
-				-- when a hidden Tab is opened or a control is added dynamically.
-				RunService.Heartbeat:Wait()
-				RunService.Heartbeat:Wait()
-				UpdatePageCanvas()
-				canvasUpdateQueued = false
-			end)
-		end
-		
-		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(QueuePageCanvasUpdate)
-		Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(QueuePageCanvasUpdate)
-		Page:GetPropertyChangedSignal("Visible"):Connect(QueuePageCanvasUpdate)
-		Page.ChildAdded:Connect(QueuePageCanvasUpdate)
-		Page.ChildRemoved:Connect(QueuePageCanvasUpdate)
-		QueuePageCanvasUpdate()
+		end)
+		Page.ChildRemoved:Connect(function()
+			task.defer(UpdatePageCanvas)
+		end)
+		Page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(UpdatePageCanvas)
+		task.defer(UpdatePageCanvas)
+		-- ===== END PER-TAB SCROLL =====
 		
 		-- TAB BUTTON
 		local Btn = Instance.new("TextButton", Side)
@@ -2411,7 +2403,7 @@ function KuoHub:MakeWindow(config)
 			}):Play()
 			Page.Visible = true
 			CurrentPage = Page
-			QueuePageCanvasUpdate()
+			task.defer(UpdatePageCanvas)
 		end)
 		
 		-- Auto Icon
@@ -2660,21 +2652,11 @@ function KuoHub:MakeWindow(config)
 			Frame.Size = UDim2.new(1,-10,0,55)
 			Frame.BackgroundTransparency = 1
 			Frame.LayoutOrder = #Page:GetChildren()
-			-- Do not let the slider's full row capture touch input;
-			-- this allows the parent ScrollingFrame to receive swipe gestures.
-			Frame.Active = false
-			
-			local min = tonumber(config.Min) or 0
-			local max = tonumber(config.Max) or 100
-			if max < min then min, max = max, min end
-			local value = math.clamp(tonumber(config.Default) or min, min, max)
-			local sliderDragging = false
-			local activeTouch = nil
 			
 			local Title = Instance.new("TextLabel", Frame)
 			Title.Size = UDim2.new(1,0,0,20)
 			Title.BackgroundTransparency = 1
-			Title.Text = (config.Name or "Slider") .. ": " .. value
+			Title.Text = (config.Name or "Slider") .. ": " .. (config.Default or 0)
 			Title.TextColor3 = Color3.fromRGB(220,220,220)
 			Title.Font = Enum.Font.GothamBold
 			Title.TextSize = 14
@@ -2682,79 +2664,65 @@ function KuoHub:MakeWindow(config)
 			
 			local Bar = Instance.new("Frame", Frame)
 			Bar.Size = UDim2.new(1,0,0,6)
-			Bar.Position = UDim2.new(0,0,0,31)
+			Bar.Position = UDim2.new(0,0,0,30)
 			Bar.BackgroundColor3 = Color3.fromRGB(60,60,60)
-			Bar.BorderSizePixel = 0
-			Bar.ZIndex = 2
 			Instance.new("UICorner", Bar).CornerRadius = UDim.new(1,0)
 			
 			local Fill = Instance.new("Frame", Bar)
 			Fill.Size = UDim2.new(0,0,1,0)
 			Fill.BackgroundColor3 = ActivePalette.Accent
-			Fill.BorderSizePixel = 0
-			Fill.ZIndex = 3
 			Instance.new("UICorner", Fill).CornerRadius = UDim.new(1,0)
 			
-			-- Larger transparent hitbox makes the slider easier to drag on touch screens.
-			local Drag = Instance.new("TextButton", Frame)
-			Drag.Name = "SliderHitbox"
-			Drag.Size = UDim2.new(1,0,0,28)
-			Drag.Position = UDim2.new(0,0,0,20)
+			local Drag = Instance.new("TextButton", Bar)
+			Drag.Size = UDim2.new(1,0,1,0)
 			Drag.BackgroundTransparency = 1
 			Drag.Text = ""
-			Drag.AutoButtonColor = false
-			Drag.Active = true
-			Drag.Selectable = false
-			Drag.ZIndex = 5
+			
+			local min = config.Min or 0
+			local max = config.Max or 100
+			local value = config.Default or min
+			local sliderDragging = false
 			
 			local function updateFromX(x)
-				local width = Bar.AbsoluteSize.X
-				if width <= 0 then return end
-				local percent = math.clamp((x - Bar.AbsolutePosition.X) / width, 0, 1)
-				if max == min then
-					value = min
-				else
-					value = math.floor(min + (max - min) * percent + 0.5)
-				end
-				local fillPercent = max == min and 0 or (value - min) / (max - min)
-				Fill.Size = UDim2.new(fillPercent,0,1,0)
+				local percent = math.clamp((x - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
+				value = math.floor(min + (max - min) * percent)
+				Fill.Size = UDim2.new(percent,0,1,0)
 				Title.Text = (config.Name or "Slider") .. ": " .. value
-				if config.Callback then config.Callback(value) end
+				if config.Callback then
+					config.Callback(value)
+				end
 			end
 			
 			Drag.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch then
 					sliderDragging = true
-					updateFromX(input.Position.X)
-				elseif input.UserInputType == Enum.UserInputType.Touch then
-					activeTouch = input
-					sliderDragging = true
-					updateFromX(input.Position.X)
-				end
-			end)
-			
-			UIS.InputChanged:Connect(function(input)
-				if not sliderDragging then return end
-				if input.UserInputType == Enum.UserInputType.MouseMovement then
-					updateFromX(input.Position.X)
-				elseif input.UserInputType == Enum.UserInputType.Touch and input == activeTouch then
 					updateFromX(input.Position.X)
 				end
 			end)
 			
 			UIS.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch then
 					sliderDragging = false
-				elseif input.UserInputType == Enum.UserInputType.Touch and input == activeTouch then
-					sliderDragging = false
-					activeTouch = nil
 				end
 			end)
 			
-			local initialPercent = max == min and 0 or (value - min) / (max - min)
-			Fill.Size = UDim2.new(initialPercent,0,1,0)
+			UIS.InputChanged:Connect(function(input)
+				if sliderDragging and (
+					input.UserInputType == Enum.UserInputType.MouseMovement
+					or input.UserInputType == Enum.UserInputType.Touch
+				) then
+					updateFromX(input.Position.X)
+				end
+			end)
+			
+			task.defer(function()
+				local percent = (value - min) / (max - min)
+				Fill.Size = UDim2.new(percent,0,1,0)
+			end)
 		end
-
+		
 		function Tab:AddInput(config)
 			config = config or {}
 			local Frame = Instance.new("Frame", Page)
