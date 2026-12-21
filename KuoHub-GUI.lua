@@ -2318,12 +2318,47 @@ function KuoHub:MakeWindow(config)
 		Page.Active = true
 		Page.ScrollingEnabled = true
 		Page.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-		Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		-- Use a per-page canvas so short tabs cannot inherit excess scroll space.
+		-- The canvas is refreshed after UIListLayout has completed its layout pass.
+		Page.AutomaticCanvasSize = Enum.AutomaticSize.None
+		Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+		Page.CanvasPosition = Vector2.new(0, 0)
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
 		
 		local Layout = Instance.new("UIListLayout", Page)
 		Layout.Padding = UDim.new(0,8)
 		Layout.SortOrder = Enum.SortOrder.LayoutOrder
+		
+		local canvasUpdateQueued = false
+		local function UpdatePageCanvas()
+			local contentHeight = math.ceil(Layout.AbsoluteContentSize.Y)
+			local canvasHeight = math.max(0, contentHeight + 2)
+			Page.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
+			local maxY = math.max(0, canvasHeight - Page.AbsoluteWindowSize.Y)
+			if Page.CanvasPosition.Y > maxY then
+				Page.CanvasPosition = Vector2.new(0, maxY)
+			end
+		end
+		
+		local function QueuePageCanvasUpdate()
+			if canvasUpdateQueued then return end
+			canvasUpdateQueued = true
+			task.defer(function()
+				-- Wait for Roblox to finish recalculating UIListLayout, especially
+				-- when a hidden Tab is opened or a control is added dynamically.
+				RunService.Heartbeat:Wait()
+				RunService.Heartbeat:Wait()
+				UpdatePageCanvas()
+				canvasUpdateQueued = false
+			end)
+		end
+		
+		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(QueuePageCanvasUpdate)
+		Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(QueuePageCanvasUpdate)
+		Page:GetPropertyChangedSignal("Visible"):Connect(QueuePageCanvasUpdate)
+		Page.ChildAdded:Connect(QueuePageCanvasUpdate)
+		Page.ChildRemoved:Connect(QueuePageCanvasUpdate)
+		QueuePageCanvasUpdate()
 		
 		-- TAB BUTTON
 		local Btn = Instance.new("TextButton", Side)
@@ -2373,6 +2408,7 @@ function KuoHub:MakeWindow(config)
 			}):Play()
 			Page.Visible = true
 			CurrentPage = Page
+			QueuePageCanvasUpdate()
 		end)
 		
 		-- Auto Icon
