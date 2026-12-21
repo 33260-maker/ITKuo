@@ -2344,7 +2344,15 @@ function KuoHub:MakeWindow(config)
 		
 		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdatePageCanvas)
 		Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdatePageCanvas)
-		UpdatePageCanvas()
+		-- Recalculate after controls (including AddSlider) are inserted or removed.
+		-- Defer once so UIListLayout has time to update AbsoluteContentSize.
+		Page.ChildAdded:Connect(function()
+			task.defer(UpdatePageCanvas)
+		end)
+		Page.ChildRemoved:Connect(function()
+			task.defer(UpdatePageCanvas)
+		end)
+		task.defer(UpdatePageCanvas)
 		
 		-- TAB BUTTON
 		local Btn = Instance.new("TextButton", Side)
@@ -2645,11 +2653,19 @@ function KuoHub:MakeWindow(config)
 			Frame.Size = UDim2.new(1,-10,0,55)
 			Frame.BackgroundTransparency = 1
 			Frame.LayoutOrder = #Page:GetChildren()
+			Frame.Active = true
+			
+			local min = tonumber(config.Min) or 0
+			local max = tonumber(config.Max) or 100
+			if max < min then min, max = max, min end
+			local value = math.clamp(tonumber(config.Default) or min, min, max)
+			local sliderDragging = false
+			local activeTouch = nil
 			
 			local Title = Instance.new("TextLabel", Frame)
 			Title.Size = UDim2.new(1,0,0,20)
 			Title.BackgroundTransparency = 1
-			Title.Text = (config.Name or "Slider") .. ": " .. (config.Default or 0)
+			Title.Text = (config.Name or "Slider") .. ": " .. value
 			Title.TextColor3 = Color3.fromRGB(220,220,220)
 			Title.Font = Enum.Font.GothamBold
 			Title.TextSize = 14
@@ -2657,65 +2673,79 @@ function KuoHub:MakeWindow(config)
 			
 			local Bar = Instance.new("Frame", Frame)
 			Bar.Size = UDim2.new(1,0,0,6)
-			Bar.Position = UDim2.new(0,0,0,30)
+			Bar.Position = UDim2.new(0,0,0,31)
 			Bar.BackgroundColor3 = Color3.fromRGB(60,60,60)
+			Bar.BorderSizePixel = 0
+			Bar.ZIndex = 2
 			Instance.new("UICorner", Bar).CornerRadius = UDim.new(1,0)
 			
 			local Fill = Instance.new("Frame", Bar)
 			Fill.Size = UDim2.new(0,0,1,0)
 			Fill.BackgroundColor3 = ActivePalette.Accent
+			Fill.BorderSizePixel = 0
+			Fill.ZIndex = 3
 			Instance.new("UICorner", Fill).CornerRadius = UDim.new(1,0)
 			
-			local Drag = Instance.new("TextButton", Bar)
-			Drag.Size = UDim2.new(1,0,1,0)
+			-- Larger transparent hitbox makes the slider easier to drag on touch screens.
+			local Drag = Instance.new("TextButton", Frame)
+			Drag.Name = "SliderHitbox"
+			Drag.Size = UDim2.new(1,0,0,28)
+			Drag.Position = UDim2.new(0,0,0,20)
 			Drag.BackgroundTransparency = 1
 			Drag.Text = ""
-			
-			local min = config.Min or 0
-			local max = config.Max or 100
-			local value = config.Default or min
-			local sliderDragging = false
+			Drag.AutoButtonColor = false
+			Drag.Active = true
+			Drag.Selectable = false
+			Drag.ZIndex = 5
 			
 			local function updateFromX(x)
-				local percent = math.clamp((x - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
-				value = math.floor(min + (max - min) * percent)
-				Fill.Size = UDim2.new(percent,0,1,0)
-				Title.Text = (config.Name or "Slider") .. ": " .. value
-				if config.Callback then
-					config.Callback(value)
+				local width = Bar.AbsoluteSize.X
+				if width <= 0 then return end
+				local percent = math.clamp((x - Bar.AbsolutePosition.X) / width, 0, 1)
+				if max == min then
+					value = min
+				else
+					value = math.floor(min + (max - min) * percent + 0.5)
 				end
+				local fillPercent = max == min and 0 or (value - min) / (max - min)
+				Fill.Size = UDim2.new(fillPercent,0,1,0)
+				Title.Text = (config.Name or "Slider") .. ": " .. value
+				if config.Callback then config.Callback(value) end
 			end
 			
 			Drag.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch then
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliderDragging = true
+					updateFromX(input.Position.X)
+				elseif input.UserInputType == Enum.UserInputType.Touch then
+					activeTouch = input
 					sliderDragging = true
 					updateFromX(input.Position.X)
 				end
 			end)
 			
-			UIS.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch then
-					sliderDragging = false
-				end
-			end)
-			
 			UIS.InputChanged:Connect(function(input)
-				if sliderDragging and (
-					input.UserInputType == Enum.UserInputType.MouseMovement
-					or input.UserInputType == Enum.UserInputType.Touch
-				) then
+				if not sliderDragging then return end
+				if input.UserInputType == Enum.UserInputType.MouseMovement then
+					updateFromX(input.Position.X)
+				elseif input.UserInputType == Enum.UserInputType.Touch and input == activeTouch then
 					updateFromX(input.Position.X)
 				end
 			end)
 			
-			task.defer(function()
-				local percent = (value - min) / (max - min)
-				Fill.Size = UDim2.new(percent,0,1,0)
+			UIS.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliderDragging = false
+				elseif input.UserInputType == Enum.UserInputType.Touch and input == activeTouch then
+					sliderDragging = false
+					activeTouch = nil
+				end
 			end)
+			
+			local initialPercent = max == min and 0 or (value - min) / (max - min)
+			Fill.Size = UDim2.new(initialPercent,0,1,0)
 		end
-		
+
 		function Tab:AddInput(config)
 			config = config or {}
 			local Frame = Instance.new("Frame", Page)
