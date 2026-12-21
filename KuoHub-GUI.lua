@@ -2344,6 +2344,7 @@ function KuoHub:MakeWindow(config)
 		
 		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdatePageCanvas)
 		Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdatePageCanvas)
+		Page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(UpdatePageCanvas)
 		-- Recalculate after controls (including AddSlider) are inserted or removed.
 		-- Defer once so UIListLayout has time to update AbsoluteContentSize.
 		Page.ChildAdded:Connect(function()
@@ -2400,11 +2401,18 @@ function KuoHub:MakeWindow(config)
 				BackgroundColor3 = ActivePalette.Selected,
 				TextColor3 = Color3.fromRGB(255,255,255)
 			}):Play()
-			-- Refresh this Tab's own scroll range whenever it becomes active.
-			UpdatePageCanvas()
-			Page.CanvasPosition = Vector2.new(0, 0)
+			-- Show the page first so Roblox can calculate its real viewport size.
 			Page.Visible = true
 			CurrentPage = Page
+			Page.CanvasPosition = Vector2.new(0, 0)
+
+			-- UIListLayout may update one frame after the page becomes visible.
+			-- Recalculate after that update so the final controls (e.g. AddSlider)
+			-- remain reachable on short/mobile screens.
+			task.defer(function()
+				UpdatePageCanvas()
+				task.delay(0.05, UpdatePageCanvas)
+			end)
 		end)
 		
 		-- Auto Icon
