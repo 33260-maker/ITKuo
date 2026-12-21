@@ -1109,16 +1109,17 @@ function Responsive:UpdateScrolls()
 			continue
 		end
 		local Layout = Scroll:FindFirstChildOfClass("UIListLayout") or Scroll:FindFirstChildOfClass("UIGridLayout")
-		if Layout then
+		if Layout and not Scroll:GetAttribute("KuoPerTabScroll") then
 			local Height
 			if Layout:IsA("UIGridLayout") then
-				Height = Layout.AbsoluteContentSize.Y + Layout.CellPadding.Y.Offset
+				Height = Layout.AbsoluteContentSize.Y + 8
 			else
-				Height = Layout.AbsoluteContentSize.Y + Layout.Padding.Offset
+				-- AbsoluteContentSize already includes UIListLayout.Padding.
+				Height = Layout.AbsoluteContentSize.Y + 8
 			end
 			if Height ~= Data.LastCanvas then
 				Data.LastCanvas = Height
-				Scroll.CanvasSize = UDim2.new(0, 0, 0, Height + 8)
+				Scroll.CanvasSize = UDim2.new(0, 0, 0, Height)
 			end
 		end
 	end
@@ -2321,6 +2322,7 @@ function KuoHub:MakeWindow(config)
 		-- Use a per-page canvas so short tabs cannot inherit excess scroll space.
 		-- The canvas is refreshed after UIListLayout has completed its layout pass.
 		Page.AutomaticCanvasSize = Enum.AutomaticSize.None
+		Page:SetAttribute("KuoPerTabScroll", true)
 		Page.CanvasSize = UDim2.new(0, 0, 0, 0)
 		Page.CanvasPosition = Vector2.new(0, 0)
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -2332,7 +2334,8 @@ function KuoHub:MakeWindow(config)
 		local canvasUpdateQueued = false
 		local function UpdatePageCanvas()
 			local contentHeight = math.ceil(Layout.AbsoluteContentSize.Y)
-			local canvasHeight = math.max(0, contentHeight + 2)
+			-- Each Tab uses only its own layout height, with a small bottom inset.
+			local canvasHeight = math.max(0, contentHeight + 8)
 			Page.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
 			local maxY = math.max(0, canvasHeight - Page.AbsoluteWindowSize.Y)
 			if Page.CanvasPosition.Y > maxY then
