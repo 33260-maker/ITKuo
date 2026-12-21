@@ -2298,7 +2298,9 @@ function KuoHub:MakeWindow(config)
 		local contentHeight = math.max(0, y + 2)
 		Side.CanvasSize = UDim2.new(0, 0, 0, contentHeight)
 		-- If a group was collapsed, keep the scroll offset within the new canvas.
-		local maxY = math.max(0, contentHeight - Side.AbsoluteWindowSize.Y)
+		local sc = MainScale.Scale
+		if sc <= 0 then sc = 1 end
+		local maxY = math.max(0, contentHeight - Side.AbsoluteWindowSize.Y / sc)
 		if Side.CanvasPosition.Y > maxY then
 			Side.CanvasPosition = Vector2.new(0, maxY)
 		end
@@ -2318,42 +2320,32 @@ function KuoHub:MakeWindow(config)
 		Page.Active = true
 		Page.ScrollingEnabled = true
 		Page.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-		-- คำนวณพื้นที่เลื่อนแยกกันในแต่ละ Tab (ไม่พึ่ง AutomaticCanvasSize)
 		Page.AutomaticCanvasSize = Enum.AutomaticSize.None
-		Page.CanvasSize = UDim2.new(0, 0, 0, 0)
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
-
+		
 		local Layout = Instance.new("UIListLayout", Page)
 		Layout.Padding = UDim.new(0,8)
 		Layout.SortOrder = Enum.SortOrder.LayoutOrder
 
-		-- ===== PER-TAB SCROLL AREA CALCULATION =====
-		-- คำนวณพื้นที่เลื่อนของ Tab นี้เฉพาะ จากเนื้อหาจริงของ Layout
+		-- UIScale ทำให้ AbsoluteContentSize เป็นค่า "หลังย่อ" แต่ CanvasSize ใช้หน่วย "ก่อนย่อ"
+		-- จึงต้องหารด้วย Scale ก่อนตั้งค่า ไม่อย่างนั้นเนื้อหายาวจะเลื่อนไม่ถึงล่างสุด
 		local function UpdatePageCanvas()
 			if not Page or not Page.Parent then return end
-			local h = Layout.AbsoluteContentSize.Y + Layout.Padding.Offset + 10
-			Page.CanvasSize = UDim2.new(0, 0, 0, math.max(h, Page.AbsoluteWindowSize.Y))
+			local sc = MainScale.Scale
+			if sc <= 0 then sc = 1 end
+			local contentH = Layout.AbsoluteContentSize.Y / sc + Layout.Padding.Offset + 10
+			local windowH = Page.AbsoluteWindowSize.Y / sc
+			Page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentH, windowH))
 		end
-
-		-- คำนวณใหม่เมื่อเนื้อหาเปลี่ยน (เพิ่ม/ลบ element หรือขนาด Layout เปลี่ยน)
 		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 			task.defer(UpdatePageCanvas)
 		end)
-		Page.ChildAdded:Connect(function(child)
-			task.defer(UpdatePageCanvas)
-			-- Dropdown ที่ขยายตัวจะทำให้ Holder ใหญ่ขึ้น ต้องติดตามขนาดของมันด้วย
-			if child:IsA("GuiObject") then
-				child:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-					task.defer(UpdatePageCanvas)
-				end)
-			end
-		end)
-		Page.ChildRemoved:Connect(function()
+		Page.ChildAdded:Connect(function() task.defer(UpdatePageCanvas) end)
+		Page.ChildRemoved:Connect(function() task.defer(UpdatePageCanvas) end)
+		MainScale:GetPropertyChangedSignal("Scale"):Connect(function()
 			task.defer(UpdatePageCanvas)
 		end)
-		Page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(UpdatePageCanvas)
 		task.defer(UpdatePageCanvas)
-		-- ===== END PER-TAB SCROLL =====
 		
 		-- TAB BUTTON
 		local Btn = Instance.new("TextButton", Side)
@@ -2403,7 +2395,6 @@ function KuoHub:MakeWindow(config)
 			}):Play()
 			Page.Visible = true
 			CurrentPage = Page
-			task.defer(UpdatePageCanvas)
 		end)
 		
 		-- Auto Icon
