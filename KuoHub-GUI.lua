@@ -2318,42 +2318,12 @@ function KuoHub:MakeWindow(config)
 		Page.Active = true
 		Page.ScrollingEnabled = true
 		Page.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-		-- Canvas is calculated independently for each Tab.
-		-- Avoid AutomaticCanvasSize retaining an oversized scroll range.
-		Page.AutomaticCanvasSize = Enum.AutomaticSize.None
-		Page.CanvasSize = UDim2.new(0, 0, 0, 0)
-		Page.CanvasPosition = Vector2.new(0, 0)
+		Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 		Page.ScrollingDirection = Enum.ScrollingDirection.Y
 		
 		local Layout = Instance.new("UIListLayout", Page)
 		Layout.Padding = UDim.new(0,8)
 		Layout.SortOrder = Enum.SortOrder.LayoutOrder
-		
-		local function UpdatePageCanvas()
-			local contentHeight = Layout.AbsoluteContentSize.Y
-			local canvasHeight = math.max(0, contentHeight + 8)
-			Page.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
-			
-			-- Clamp the current offset if content was removed or resized.
-			local viewportHeight = Page.AbsoluteWindowSize.Y
-			local maxY = math.max(0, canvasHeight - viewportHeight)
-			if Page.CanvasPosition.Y > maxY then
-				Page.CanvasPosition = Vector2.new(0, maxY)
-			end
-		end
-		
-		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdatePageCanvas)
-		Page:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdatePageCanvas)
-		Page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(UpdatePageCanvas)
-		-- Recalculate after controls (including AddSlider) are inserted or removed.
-		-- Defer once so UIListLayout has time to update AbsoluteContentSize.
-		Page.ChildAdded:Connect(function()
-			task.defer(UpdatePageCanvas)
-		end)
-		Page.ChildRemoved:Connect(function()
-			task.defer(UpdatePageCanvas)
-		end)
-		task.defer(UpdatePageCanvas)
 		
 		-- TAB BUTTON
 		local Btn = Instance.new("TextButton", Side)
@@ -2401,18 +2371,8 @@ function KuoHub:MakeWindow(config)
 				BackgroundColor3 = ActivePalette.Selected,
 				TextColor3 = Color3.fromRGB(255,255,255)
 			}):Play()
-			-- Show the page first so Roblox can calculate its real viewport size.
 			Page.Visible = true
 			CurrentPage = Page
-			Page.CanvasPosition = Vector2.new(0, 0)
-
-			-- UIListLayout may update one frame after the page becomes visible.
-			-- Recalculate after that update so the final controls (e.g. AddSlider)
-			-- remain reachable on short/mobile screens.
-			task.defer(function()
-				UpdatePageCanvas()
-				task.delay(0.05, UpdatePageCanvas)
-			end)
 		end)
 		
 		-- Auto Icon
@@ -2661,7 +2621,9 @@ function KuoHub:MakeWindow(config)
 			Frame.Size = UDim2.new(1,-10,0,55)
 			Frame.BackgroundTransparency = 1
 			Frame.LayoutOrder = #Page:GetChildren()
-			Frame.Active = true
+			-- Do not let the slider's full row capture touch input;
+			-- this allows the parent ScrollingFrame to receive swipe gestures.
+			Frame.Active = false
 			
 			local min = tonumber(config.Min) or 0
 			local max = tonumber(config.Max) or 100
