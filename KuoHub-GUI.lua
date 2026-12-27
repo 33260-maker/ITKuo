@@ -1015,20 +1015,17 @@ function Responsive:Update()
 			)
 		end
 	end
-	self:UpdateWindow()
+	-- MainScale is the sole owner of the top-level window scale/position.
+	-- Responsive updates child geometry only, avoiding competing window writes.
 	self:UpdateLayouts()
 	self:UpdateScrolls()
 	self:UpdatePositions()
-	if self.Window then
-		self:ApplySafeArea(self.Window)
-		self:KeepInside(self.Window)
-	end
-	self:UpdateTheme()
+	-- ApplyThemePalette owns visual colors/transparency. Avoid overwriting
+	-- preset/custom RGB values during responsive updates.
 end
 
 function Responsive:SetWindow(Window)
 	self.Window = Window
-	self:UpdateWindow()
 end
 
 function Responsive:UpdateWindow()
@@ -1126,10 +1123,9 @@ end
 
 function Responsive:Scan(Object)
 	if not Object then return end
-	self:RegisterPosition(Object)
-	self:RefreshPosition(Object)
 	if Object:IsA("GuiObject") then
 		self:RegisterPosition(Object)
+		self:RefreshPosition(Object)
 	end
 	if Object:IsA("Frame") then
 		self:RegisterTheme(Object, "Background")
@@ -1470,7 +1466,37 @@ function KuoHub:MakeWindow(config)
 	ScreenGui.IgnoreGuiInset = true
 	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	ScreenGui.Parent = CoreGui
-	
+
+	local WindowConnections = {}
+	local function TrackWindowConnection(connection)
+		table.insert(WindowConnections, connection)
+		return connection
+	end
+	ScreenGui.Destroying:Connect(function()
+		for _, connection in ipairs(WindowConnections) do
+			if connection and connection.Connected then connection:Disconnect() end
+		end
+		table.clear(WindowConnections)
+	end)
+
+	-- Reuse the main ScreenGui for every notification.
+	local NotifyContainer = Instance.new("Frame")
+	NotifyContainer.Name = "Notifications"
+	NotifyContainer.Parent = ScreenGui
+	NotifyContainer.AnchorPoint = Vector2.new(1, 1)
+	NotifyContainer.Position = UDim2.new(1, -16, 1, -16)
+	NotifyContainer.Size = UDim2.fromOffset(280, 420)
+	NotifyContainer.BackgroundTransparency = 1
+	NotifyContainer.BorderSizePixel = 0
+	NotifyContainer.ZIndex = 500
+	local NotifyLayout = Instance.new("UIListLayout")
+	NotifyLayout.Parent = NotifyContainer
+	NotifyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	NotifyLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	NotifyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	NotifyLayout.Padding = UDim.new(0, 8)
+	local nextNotificationOrder = 0
+
 	-- MAIN
 	local Main = Instance.new("Frame", ScreenGui)
 	Main.Name = "Main"
@@ -1519,7 +1545,12 @@ function KuoHub:MakeWindow(config)
 		local camera = workspace.CurrentCamera
 		if not camera then return position end
 		local viewport = camera.ViewportSize
-		local size = Main.AbsoluteSize
+		-- Calculate from the current logical size and UIScale instead of
+		-- relying on AbsoluteSize during the same frame as a scale change.
+		local size = Vector2.new(
+			Main.Size.X.Offset * MainScale.Scale,
+			Main.Size.Y.Offset * MainScale.Scale
+		)
 		local margin = 8
 		local halfX = math.max(0, (viewport.X - size.X) / 2 - margin)
 		local halfY = math.max(0, (viewport.Y - size.Y) / 2 - margin)
@@ -1554,7 +1585,7 @@ function KuoHub:MakeWindow(config)
 		end
 	end)
 	
-	UIS.InputChanged:Connect(function(input)
+	TrackWindowConnection(UIS.InputChanged:Connect(function(input)
 		if dragging and input == dragInput then
 			local delta = input.Position - dragStart
 			targetPos = ClampWindowPosition(UDim2.new(
@@ -1562,17 +1593,17 @@ function KuoHub:MakeWindow(config)
 				0.5, startPos.Y.Offset + delta.Y
 			))
 		end
-	end)
+	end))
 	
 	local dragRenderConnection
-	dragRenderConnection = RunService.RenderStepped:Connect(function()
+	dragRenderConnection = TrackWindowConnection(RunService.RenderStepped:Connect(function()
 		if not Main or not Main.Parent then
 			dragRenderConnection:Disconnect()
 			return
 		end
 		targetPos = ClampWindowPosition(targetPos)
 		Main.Position = ClampWindowPosition(Main.Position:Lerp(targetPos, smoothness))
-	end)
+	end))
 	
 	-- TITLE + GRADIENT
 	local Title = Instance.new("TextLabel", Top)
@@ -1703,22 +1734,22 @@ function KuoHub:MakeWindow(config)
 	Line.BackgroundColor3 = Color3.fromRGB(190,70,255)
 	Line.BorderSizePixel = 0
 	
-	-- SIDE
+	-- TOP TAB BAR (horizontal scrolling)
 	local Side = Instance.new("ScrollingFrame", Main)
 	Side.Name = "Side"
-	Side.Size = UDim2.new(0,140,1,-45)
-	Side.Position = UDim2.new(0,0,0,45)
+	Side.Size = UDim2.new(1,-20,0,44)
+	Side.Position = UDim2.new(0,10,0,45)
 	Side.BackgroundTransparency = 1
 	Side.ClipsDescendants = true
 	Side.Active = true
 	Side.ScrollingEnabled = true
-	Side.ScrollingDirection = Enum.ScrollingDirection.Y
+	Side.ScrollingDirection = Enum.ScrollingDirection.X
 	Side.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
 	Side.CanvasPosition = Vector2.new(0, 0)
 	Side.CanvasSize = UDim2.new(0, 0, 0, 0)
-	-- CanvasSize is updated by ReflowSide so hidden nested tabs do not leave blank gaps.
+	-- ReflowSide updates the horizontal canvas when tabs are added/expanded.
 	Side.AutomaticCanvasSize = Enum.AutomaticSize.None
-	Side.ScrollBarThickness = 4
+	Side.ScrollBarThickness = 3
 	Side.ScrollBarImageColor3 = Color3.fromRGB(190,70,255)
 	Side.ScrollBarImageTransparency = 0.08
 	Side.BorderSizePixel = 0
@@ -1856,8 +1887,41 @@ function KuoHub:MakeWindow(config)
 			[ColorKey(previousPalette.Button)] = palette.Button,
 		}
 		ActivePalette = palette
+		local paletteSources = {
+			{Color3.fromRGB(190,70,255), palette.Accent},
+			{Color3.fromRGB(225,135,255), palette.Light},
+			{Color3.fromRGB(115,45,150), palette.Dark},
+			{Color3.fromRGB(85,25,120), palette.Selected},
+			{Color3.fromRGB(48,25,64), palette.Hover},
+			{Color3.fromRGB(38,20,52), palette.Group},
+			{Color3.fromRGB(24,18,32), palette.Button},
+			{Color3.fromRGB(24,24,32), palette.Button},
+			{Color3.fromRGB(125,25,205), palette.Accent},
+			{previousPalette.Accent, palette.Accent},
+			{previousPalette.Light, palette.Light},
+			{previousPalette.Dark, palette.Dark},
+			{previousPalette.Selected, palette.Selected},
+			{previousPalette.Hover, palette.Hover},
+			{previousPalette.Group, palette.Group},
+			{previousPalette.Button, palette.Button},
+		}
 		local function recolor(color)
-			return replacements[ColorKey(color)] or color
+			local exact = replacements[ColorKey(color)]
+			if exact then return exact end
+			local bestColor, bestDistance = nil, math.huge
+			for _, entry in ipairs(paletteSources) do
+				local source = entry[1]
+				local dr = (color.R - source.R) * 255
+				local dg = (color.G - source.G) * 255
+				local db = (color.B - source.B) * 255
+				local distance = math.sqrt(dr*dr + dg*dg + db*db)
+				if distance < bestDistance then
+					bestDistance = distance
+					bestColor = entry[2]
+				end
+			end
+			-- Avoid recoloring unrelated neutral colors.
+			return bestDistance <= 38 and bestColor or color
 		end
 		Main.BackgroundColor3 = Color3.fromRGB(15,15,15)
 		Stroke.Color = palette.Accent
@@ -2112,7 +2176,7 @@ function KuoHub:MakeWindow(config)
 	ConfirmText.Position = UDim2.new(0,10,0,35)
 	ConfirmText.BackgroundTransparency = 1
 	ConfirmText.TextWrapped = true
-	ConfirmText.Text = "Do you want to close KuoHub?\\nคุณต้องการปิด KuoHub หรือไม่?"
+	ConfirmText.Text = "Do you want to close KuoHub?\nคุณต้องการปิด KuoHub หรือไม่?"
 	ConfirmText.Font = Enum.Font.Gotham
 	ConfirmText.TextSize = 13
 	ConfirmText.TextColor3 = Color3.fromRGB(200,200,200)
@@ -2183,52 +2247,72 @@ function KuoHub:MakeWindow(config)
 	
 	-- Minimize Logic
 	local minimized = false
-	Minimize.MouseButton1Click:Connect(function()
+	local minimizeTransition = false
+	local ExpandedWindowSize = Main.Size
+	local MinimizedWindowSize = UDim2.fromOffset(ExpandedWindowSize.X.Offset, 45)
+	Minimize.Activated:Connect(function()
+		if minimizeTransition then return end
+		minimizeTransition = true
 		minimized = not minimized
 		Minimize.Text = minimized and "+" or "–"
 		if minimized then
-			TweenService:Create(Main, TweenInfo.new(0.3), {Size = UDim2.new(0,550,0,45)}):Play()
 			Side.Visible = false
-			if CurrentPage then
-				CurrentPage.Visible = false
-			end
+			if CurrentPage then CurrentPage.Visible = false end
 		else
-			TweenService:Create(Main, TweenInfo.new(0.3), {Size = UDim2.new(0,550,0,350)}):Play()
-			task.wait(0.15)
 			Side.Visible = true
-			if CurrentPage then
-				CurrentPage.Visible = true
-			end
+			if CurrentPage then CurrentPage.Visible = true end
 		end
+		local tween = TweenService:Create(Main, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = minimized and MinimizedWindowSize or ExpandedWindowSize
+		})
+		tween:Play()
+		tween.Completed:Wait()
+		if Main.Parent then
+			Main.Position = ClampWindowPosition(Main.Position)
+			targetPos = ClampWindowPosition(targetPos)
+		end
+		minimizeTransition = false
 	end)
-	
+
 	-- =========================
 	-- Responsive Setup
 	-- =========================
+	local scaleUpdatePending = false
 	local function UpdateScale()
-		Responsive:Update()
-		local camera = workspace.CurrentCamera
-		if camera and MainScale then
-			local viewport = camera.ViewportSize
-			local fitX = (viewport.X - 16) / 550
-			local fitY = (viewport.Y - 16) / 350
-			MainScale.Scale = math.clamp(math.min(Responsive.Scale, fitX, fitY), 0.35, 1)
-		end
-		Main.Position = ClampWindowPosition(Main.Position)
-		targetPos = ClampWindowPosition(targetPos)
+		if scaleUpdatePending then return end
+		scaleUpdatePending = true
+		task.defer(function()
+			scaleUpdatePending = false
+			if not Main or not Main.Parent or not MainScale then return end
+			Responsive:Update()
+			local camera = workspace.CurrentCamera
+			if camera then
+				local viewport = camera.ViewportSize
+				local fitX = (viewport.X - 16) / ExpandedWindowSize.X.Offset
+				local fitY = (viewport.Y - 16) / ExpandedWindowSize.Y.Offset
+				MainScale.Scale = math.clamp(math.min(Responsive.Scale, fitX, fitY), 0.35, 1)
+			end
+			-- Clamp once after UIScale has settled for this frame.
+			task.defer(function()
+				if Main and Main.Parent then
+					Main.Position = ClampWindowPosition(Main.Position)
+					targetPos = ClampWindowPosition(targetPos)
+				end
+			end)
+		end)
 	end
 	
 	local Camera = workspace.CurrentCamera
 	if Camera then
-		Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
+		TrackWindowConnection(Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale))
 	end
-	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	TrackWindowConnection(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 		local cam = workspace.CurrentCamera
 		if cam then
-			cam:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
+			TrackWindowConnection(cam:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale))
 		end
 		UpdateScale()
-	end)
+	end))
 	
 	task.defer(UpdateScale)
 
@@ -2281,36 +2365,36 @@ function KuoHub:MakeWindow(config)
 		if SyncCustomToggle then SyncCustomToggle() end
 	end
 	
-	-- Sidebar layout: consistent spacing and scroll support on phones
+	-- Top tab layout: arrange tabs horizontally and keep overflow scrollable.
 	local function ReflowSide()
-		-- Rebuild visible tab positions and the scrollable canvas after adding,
-		-- expanding, or collapsing a nested tab group.
-		local y = 8
+		local x = 6
 		for _, child in ipairs(Side:GetChildren()) do
 			if child:IsA("TextButton") and child.Visible then
 				local h = child:GetAttribute("KuoHeight") or 38
-				local indent = child:GetAttribute("KuoIndent") or 6
-				child.Position = UDim2.new(0, indent, 0, y)
-				child.Size = UDim2.new(1, -indent - 12, 0, h)
-				y += h + 6
+				local indent = child:GetAttribute("KuoIndent") or 0
+				local isGroup = child:GetAttribute("KuoIsGroup") == true
+				local width = isGroup and 112 or 116
+				if indent > 6 then width = 108 end
+				child.Position = UDim2.new(0, x, 0, 3)
+				child.Size = UDim2.new(0, width, 0, math.min(h, 38))
+				x += width + 7
 			end
 		end
-		local contentHeight = math.max(0, y + 2)
-		Side.CanvasSize = UDim2.new(0, 0, 0, contentHeight)
-		-- If a group was collapsed, keep the scroll offset within the new canvas.
+		local contentWidth = math.max(0, x + 2)
+		Side.CanvasSize = UDim2.new(0, contentWidth, 0, 0)
 		local sc = MainScale.Scale
 		if sc <= 0 then sc = 1 end
-		local maxY = math.max(0, contentHeight - Side.AbsoluteWindowSize.Y / sc)
-		if Side.CanvasPosition.Y > maxY then
-			Side.CanvasPosition = Vector2.new(0, maxY)
+		local maxX = math.max(0, contentWidth - Side.AbsoluteWindowSize.X / sc)
+		if Side.CanvasPosition.X > maxX then
+			Side.CanvasPosition = Vector2.new(maxX, 0)
 		end
 	end
 
 	function Window:Tab(name, skipAutoIcon)
 		local Page = Instance.new("ScrollingFrame", Pages)
 		Page.Name = name.."Page"
-		Page.Size = UDim2.new(1,-150,1,-55)
-		Page.Position = UDim2.new(0,150,0,50)
+		Page.Size = UDim2.new(1,-20,1,-100)
+		Page.Position = UDim2.new(0,10,0,96)
 		Page.ScrollBarThickness = 4
 		Page.ScrollBarImageColor3 = ActivePalette.Accent
 		Page.ScrollBarImageTransparency = 0.08
@@ -2337,14 +2421,14 @@ function KuoHub:MakeWindow(config)
 			local windowH = Page.AbsoluteWindowSize.Y / sc
 			Page.CanvasSize = UDim2.new(0, 0, 0, math.max(contentH, windowH))
 		end
-		Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		TrackWindowConnection(Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 			task.defer(UpdatePageCanvas)
-		end)
-		Page.ChildAdded:Connect(function() task.defer(UpdatePageCanvas) end)
-		Page.ChildRemoved:Connect(function() task.defer(UpdatePageCanvas) end)
-		MainScale:GetPropertyChangedSignal("Scale"):Connect(function()
+		end))
+		TrackWindowConnection(Page.ChildAdded:Connect(function() task.defer(UpdatePageCanvas) end))
+		TrackWindowConnection(Page.ChildRemoved:Connect(function() task.defer(UpdatePageCanvas) end))
+		TrackWindowConnection(MainScale:GetPropertyChangedSignal("Scale"):Connect(function()
 			task.defer(UpdatePageCanvas)
-		end)
+		end))
 		task.defer(UpdatePageCanvas)
 		
 		-- TAB BUTTON
@@ -2456,73 +2540,112 @@ function KuoHub:MakeWindow(config)
 		
 		function Tab:Toggle(config)
 			config = config or {}
-			local Frame = Instance.new("Frame", Page)
+			local Frame = Instance.new("Frame")
 			Frame.Name = config.Title or "Toggle"
-			Frame.Size = UDim2.new(1,-10,0,45)
+			Frame.Parent = Page
+			Frame.Size = UDim2.new(1, -10, 0, 52)
+			-- Flat toggle row: blend into the main UI background like the reference.
 			Frame.BackgroundTransparency = 1
+			Frame.BorderSizePixel = 0
 			Frame.LayoutOrder = #Page:GetChildren()
-			
-			local TitleLbl = Instance.new("TextLabel", Frame)
-			TitleLbl.Size = UDim2.new(1,-60,0,20)
-			TitleLbl.Text = config.Title or "Toggle"
-			TitleLbl.TextColor3 = Color3.fromRGB(220,220,220)
-			TitleLbl.Font = Enum.Font.GothamBold
-			TitleLbl.TextSize = 14
+
+			local TitleLbl = Instance.new("TextLabel")
+			TitleLbl.Parent = Frame
+			TitleLbl.Position = UDim2.new(0, 12, 0, 7)
+			TitleLbl.Size = UDim2.new(1, -78, 0, 19)
 			TitleLbl.BackgroundTransparency = 1
+			TitleLbl.Text = config.Title or "Toggle"
+			TitleLbl.TextColor3 = Color3.fromRGB(235, 235, 240)
+			TitleLbl.Font = Enum.Font.GothamSemibold
+			TitleLbl.TextSize = 13
 			TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-			
-			local DescLbl = Instance.new("TextLabel", Frame)
-			DescLbl.Size = UDim2.new(1,-60,0,18)
-			DescLbl.Position = UDim2.new(0,0,0,20)
-			DescLbl.Text = config.Desc or ""
-			DescLbl.TextColor3 = Color3.fromRGB(150,150,150)
-			DescLbl.Font = Enum.Font.Gotham
-			DescLbl.TextSize = 12
+			TitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+			local DescLbl = Instance.new("TextLabel")
+			DescLbl.Parent = Frame
+			DescLbl.Position = UDim2.new(0, 12, 0, 27)
+			DescLbl.Size = UDim2.new(1, -78, 0, 16)
 			DescLbl.BackgroundTransparency = 1
+			DescLbl.Text = config.Desc or ""
+			DescLbl.TextColor3 = Color3.fromRGB(150, 150, 160)
+			DescLbl.Font = Enum.Font.Gotham
+			DescLbl.TextSize = 11
 			DescLbl.TextXAlignment = Enum.TextXAlignment.Left
-			
-			local ToggleFrame = Instance.new("Frame", Frame)
-			ToggleFrame.Size = UDim2.new(0,40,0,20)
-			ToggleFrame.Position = UDim2.new(1,-45,0.5,-10)
-			ToggleFrame.BackgroundColor3 = Color3.fromRGB(60,60,60)
-			ToggleFrame.Active = true
-			ToggleFrame.Selectable = true
-			Instance.new("UICorner", ToggleFrame).CornerRadius = UDim.new(1,0)
-			
-			local Circle = Instance.new("Frame", ToggleFrame)
-			Circle.Size = UDim2.new(0,18,0,18)
-			Circle.Position = UDim2.new(0,1,0.5,-9)
-			Circle.BackgroundColor3 = Color3.new(1,1,1)
-			Instance.new("UICorner", Circle).CornerRadius = UDim.new(1,0)
-			
-			local state = config.Value or false
-			
-			local function update()
-				TweenService:Create(Circle, TweenInfo.new(0.2), {
-					Position = state and UDim2.new(1,-19,0.5,-9) or UDim2.new(0,1,0.5,-9)
-				}):Play()
-				TweenService:Create(ToggleFrame, TweenInfo.new(0.2), {
-					BackgroundColor3 = state and ActivePalette.Accent or Color3.fromRGB(60,60,60)
-				}):Play()
-			end
-			
-			update()
-			
-			ToggleFrame.InputEnded:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-					state = not state
-					update()
-					if config.Callback then
-						config.Callback(state)
-					end
+			DescLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+			local ToggleButton = Instance.new("TextButton")
+			ToggleButton.Parent = Frame
+			ToggleButton.Name = "ToggleButton"
+			ToggleButton.AnchorPoint = Vector2.new(1, 0.5)
+			ToggleButton.Position = UDim2.new(1, -11, 0.5, 0)
+			ToggleButton.Size = UDim2.new(0, 42, 0, 23)
+			ToggleButton.BackgroundColor3 = Color3.fromRGB(65, 65, 75)
+			ToggleButton.Text = ""
+			ToggleButton.AutoButtonColor = false
+			ToggleButton.Active = true
+			Instance.new("UICorner", ToggleButton).CornerRadius = UDim.new(1, 0)
+
+			local Circle = Instance.new("Frame")
+			Circle.Parent = ToggleButton
+			Circle.Size = UDim2.new(0, 19, 0, 19)
+			Circle.Position = UDim2.new(0, 2, 0.5, -9.5)
+			Circle.BackgroundColor3 = Color3.fromRGB(245, 245, 250)
+			Circle.BorderSizePixel = 0
+			Instance.new("UICorner", Circle).CornerRadius = UDim.new(1, 0)
+
+			local state = config.Value == true
+			local busy = false
+
+			local function render(instant)
+				local circlePosition = state and UDim2.new(1, -21, 0.5, -9.5)
+					or UDim2.new(0, 2, 0.5, -9.5)
+				local trackColor = state and ActivePalette.Accent or Color3.fromRGB(65, 65, 75)
+				if instant then
+					Circle.Position = circlePosition
+					ToggleButton.BackgroundColor3 = trackColor
+				else
+					TweenService:Create(Circle, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {
+						Position = circlePosition
+					}):Play()
+					TweenService:Create(ToggleButton, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {
+						BackgroundColor3 = trackColor
+					}):Play()
 				end
-			end)
-			
-			if config.Callback then
-				config.Callback(state)
 			end
+
+			local function setState(newState, fireCallback)
+				state = newState == true
+				render(false)
+				if fireCallback and config.Callback then
+					task.spawn(config.Callback, state)
+				end
+			end
+
+			render(true)
+			ToggleButton.Activated:Connect(function()
+				if busy or not Frame.Parent then return end
+				busy = true
+				setState(not state, true)
+				task.delay(0.18, function()
+					busy = false
+				end)
+			end)
+
+			-- Initial render is silent; Callback runs after interaction or Set(..., true).
+
+			return {
+				Set = function(_, newState, fireCallback)
+					setState(newState, fireCallback == true)
+				end,
+				Get = function()
+					return state
+				end,
+				Destroy = function()
+					if Frame then Frame:Destroy() end
+				end
+			}
 		end
-		
+
 		function Tab:AddDiscordInvite(Configs)
 			Configs = Configs or {}
 			local TitleTxt = Configs[1] or Configs.Name or Configs.Title or "Discord"
@@ -2638,82 +2761,180 @@ function KuoHub:MakeWindow(config)
 		
 		function Tab:AddSlider(config)
 			config = config or {}
-			local Frame = Instance.new("Frame", Page)
+			local min = tonumber(config.Min) or 0
+			local max = tonumber(config.Max) or 100
+			if max < min then min, max = max, min end
+			local step = tonumber(config.Increment or config.Step) or 1
+			if step <= 0 then step = 1 end
+			local decimals = tonumber(config.Decimals) or 0
+			decimals = math.clamp(decimals, 0, 4)
+			local function roundToStep(number)
+				local stepped = min + math.floor(((number - min) / step) + 0.5) * step
+				local scale = 10 ^ decimals
+				return math.clamp(math.floor(stepped * scale + 0.5) / scale, min, max)
+			end
+
+			local value = roundToStep(tonumber(config.Default) or min)
+			local Frame = Instance.new("Frame")
 			Frame.Name = config.Name or "Slider"
-			Frame.Size = UDim2.new(1,-10,0,55)
-			Frame.BackgroundTransparency = 1
+			Frame.Parent = Page
+			Frame.Size = UDim2.new(1, -10, 0, 66)
+			Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
+			Frame.BackgroundTransparency = 0.12
+			Frame.BorderSizePixel = 0
 			Frame.LayoutOrder = #Page:GetChildren()
-			
-			local Title = Instance.new("TextLabel", Frame)
-			Title.Size = UDim2.new(1,0,0,20)
+			Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 9)
+
+			local Stroke = Instance.new("UIStroke")
+			Stroke.Parent = Frame
+			Stroke.Color = ActivePalette.Accent
+			Stroke.Transparency = 0.84
+			Stroke.Thickness = 1
+
+			local Title = Instance.new("TextLabel")
+			Title.Parent = Frame
+			Title.Position = UDim2.new(0, 12, 0, 7)
+			Title.Size = UDim2.new(1, -24, 0, 18)
 			Title.BackgroundTransparency = 1
-			Title.Text = (config.Name or "Slider") .. ": " .. (config.Default or 0)
-			Title.TextColor3 = Color3.fromRGB(220,220,220)
-			Title.Font = Enum.Font.GothamBold
-			Title.TextSize = 14
+			Title.TextColor3 = Color3.fromRGB(235, 235, 240)
+			Title.Font = Enum.Font.GothamSemibold
+			Title.TextSize = 13
 			Title.TextXAlignment = Enum.TextXAlignment.Left
-			
-			local Bar = Instance.new("Frame", Frame)
-			Bar.Size = UDim2.new(1,0,0,6)
-			Bar.Position = UDim2.new(0,0,0,30)
-			Bar.BackgroundColor3 = Color3.fromRGB(60,60,60)
-			Instance.new("UICorner", Bar).CornerRadius = UDim.new(1,0)
-			
-			local Fill = Instance.new("Frame", Bar)
-			Fill.Size = UDim2.new(0,0,1,0)
+
+			local ValueLabel = Instance.new("TextLabel")
+			ValueLabel.Parent = Frame
+			ValueLabel.AnchorPoint = Vector2.new(1, 0)
+			ValueLabel.Position = UDim2.new(1, -12, 0, 7)
+			ValueLabel.Size = UDim2.new(0, 64, 0, 18)
+			ValueLabel.BackgroundTransparency = 1
+			ValueLabel.TextColor3 = ActivePalette.Accent
+			ValueLabel.Font = Enum.Font.GothamBold
+			ValueLabel.TextSize = 13
+			ValueLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+			local Bar = Instance.new("Frame")
+			Bar.Parent = Frame
+			Bar.Position = UDim2.new(0, 12, 0, 39)
+			Bar.Size = UDim2.new(1, -24, 0, 7)
+			Bar.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+			Bar.BorderSizePixel = 0
+			Bar.Active = true
+			Instance.new("UICorner", Bar).CornerRadius = UDim.new(1, 0)
+
+			local Fill = Instance.new("Frame")
+			Fill.Parent = Bar
+			Fill.Size = UDim2.new(0, 0, 1, 0)
 			Fill.BackgroundColor3 = ActivePalette.Accent
-			Instance.new("UICorner", Fill).CornerRadius = UDim.new(1,0)
-			
-			local Drag = Instance.new("TextButton", Bar)
-			Drag.Size = UDim2.new(1,0,1,0)
-			Drag.BackgroundTransparency = 1
-			Drag.Text = ""
-			
-			local min = config.Min or 0
-			local max = config.Max or 100
-			local value = config.Default or min
-			local sliderDragging = false
-			
-			local function updateFromX(x)
-				local percent = math.clamp((x - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
-				value = math.floor(min + (max - min) * percent)
-				Fill.Size = UDim2.new(percent,0,1,0)
-				Title.Text = (config.Name or "Slider") .. ": " .. value
-				if config.Callback then
-					config.Callback(value)
+			Fill.BorderSizePixel = 0
+			Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+			local Knob = Instance.new("Frame")
+			Knob.Parent = Bar
+			Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+			Knob.Size = UDim2.new(0, 15, 0, 15)
+			Knob.Position = UDim2.new(0, 0, 0.5, 0)
+			Knob.BackgroundColor3 = Color3.fromRGB(250, 250, 255)
+			Knob.BorderSizePixel = 0
+			Knob.ZIndex = 2
+			Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+			local Hitbox = Instance.new("TextButton")
+			Hitbox.Parent = Bar
+			Hitbox.Name = "SliderHitbox"
+			Hitbox.Size = UDim2.new(1, 0, 1, 0)
+			Hitbox.Position = UDim2.new(0, 0, 0, 0)
+			Hitbox.BackgroundTransparency = 1
+			Hitbox.Text = ""
+			Hitbox.AutoButtonColor = false
+			Hitbox.ZIndex = 3
+
+			local dragging = false
+			local activeTouch = nil
+			local function render()
+				local range = max - min
+				local percent = range == 0 and 0 or math.clamp((value - min) / range, 0, 1)
+				Fill.Size = UDim2.new(percent, 0, 1, 0)
+				Knob.Position = UDim2.new(percent, 0, 0.5, 0)
+				Title.Text = config.Name or "Slider"
+				ValueLabel.Text = tostring(value)
+			end
+
+			local function setValue(nextValue, fireCallback)
+				nextValue = tonumber(nextValue)
+				if not nextValue then return end
+				local newValue = roundToStep(math.clamp(nextValue, min, max))
+				local changed = newValue ~= value
+				value = newValue
+				render()
+				if changed and fireCallback and config.Callback then
+					task.spawn(config.Callback, value)
 				end
 			end
-			
-			Drag.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch then
-					sliderDragging = true
+
+			local function updateFromX(x)
+				if not Bar.Parent or Bar.AbsoluteSize.X <= 0 then return end
+				local percent = math.clamp((x - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
+				setValue(min + (max - min) * percent, true)
+			end
+
+			Hitbox.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					dragging = true
+					updateFromX(input.Position.X)
+				elseif input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true
+					activeTouch = input
 					updateFromX(input.Position.X)
 				end
 			end)
-			
-			UIS.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch then
-					sliderDragging = false
-				end
-			end)
-			
-			UIS.InputChanged:Connect(function(input)
-				if sliderDragging and (
-					input.UserInputType == Enum.UserInputType.MouseMovement
-					or input.UserInputType == Enum.UserInputType.Touch
-				) then
+
+			local sliderConnections = {}
+			local function trackSliderConnection(connection)
+				table.insert(sliderConnections, connection)
+				return connection
+			end
+			trackSliderConnection(UIS.InputChanged:Connect(function(input)
+				if not dragging then return end
+				if input.UserInputType == Enum.UserInputType.MouseMovement then
+					updateFromX(input.Position.X)
+				elseif input.UserInputType == Enum.UserInputType.Touch
+					and (activeTouch == nil or input == activeTouch) then
 					updateFromX(input.Position.X)
 				end
+			end))
+
+			trackSliderConnection(UIS.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+					or (input.UserInputType == Enum.UserInputType.Touch
+						and (activeTouch == nil or input == activeTouch)) then
+					dragging = false
+					activeTouch = nil
+				end
+			end))
+			Frame.Destroying:Connect(function()
+				dragging = false
+				activeTouch = nil
+				for _, connection in ipairs(sliderConnections) do
+					if connection.Connected then connection:Disconnect() end
+				end
+				table.clear(sliderConnections)
 			end)
-			
-			task.defer(function()
-				local percent = (value - min) / (max - min)
-				Fill.Size = UDim2.new(percent,0,1,0)
-			end)
+
+			render()
+
+			return {
+				Set = function(_, newValue, fireCallback)
+					setValue(newValue, fireCallback == true)
+				end,
+				Get = function()
+					return value
+				end,
+				Destroy = function()
+					if Frame then Frame:Destroy() end
+				end
+			}
 		end
-		
+
 		function Tab:AddInput(config)
 			config = config or {}
 			local Frame = Instance.new("Frame", Page)
@@ -2948,17 +3169,12 @@ function KuoHub:MakeWindow(config)
 		return Tab
 	end
 	
-	-- Main tab + nested sub-tabs. Existing Window:Tab/MakeTab APIs remain compatible.
-	-- Example:
-	-- local MainGroup = Window:MainTab("Player")
-	-- local GeneralTab = MainGroup:SubTab("General")
-	-- GeneralTab:Section("General settings")
-	-- GeneralTab:Button({Title = "Example", Callback = function() print("Clicked") end})
 	function Window:MainTab(name)
 		name = tostring(name or "Main")
 		local group = {Name = name, Tabs = {}, Expanded = true}
 		local Header = Instance.new("TextButton")
 		Header.Name = name .. "MainTab"
+		Header:SetAttribute("KuoIsGroup", true)
 		Header.Parent = Side
 		Header.Text = "  ▾  " .. name
 		Header.TextXAlignment = Enum.TextXAlignment.Left
@@ -2968,7 +3184,7 @@ function KuoHub:MakeWindow(config)
 		Header.BackgroundColor3 = ActivePalette.Group
 		Header.AutoButtonColor = false
 		Header:SetAttribute("KuoHeight", 34)
-		Header:SetAttribute("KuoIndent", 6)
+		Header:SetAttribute("KuoIndent", 0)
 		Instance.new("UICorner", Header).CornerRadius = UDim.new(0,9)
 		local line = Instance.new("UIStroke", Header)
 		line.Color = ActivePalette.Dark
@@ -2989,7 +3205,7 @@ function KuoHub:MakeWindow(config)
 		ReflowSide()
 		function group:SubTab(subName, skipAutoIcon)
 			local tab = Window:Tab(subName, skipAutoIcon)
-			tab._Button:SetAttribute("KuoIndent", 18)
+			tab._Button:SetAttribute("KuoIndent", 12)
 			tab._Button:SetAttribute("KuoHeight", 36)
 			tab._Button.Text = "   " .. tostring(subName)
 			tab._Button.BackgroundColor3 = ActivePalette.Button
@@ -3037,17 +3253,21 @@ function KuoHub:MakeWindow(config)
 	
 	function Window:Notify(config)
 		config = config or {}
-		local Gui = Instance.new("ScreenGui")
-		Gui.Parent = CoreGui
-		Gui.ResetOnSpawn = false
-		Gui.Name = "KuoHubNotify"
-		
-		local Frame = Instance.new("Frame", Gui)
-		Frame.Size = UDim2.new(0,260,0,70)
-		Frame.Position = UDim2.new(1,-280,1,-90)
-		Frame.BackgroundColor3 = Color3.fromRGB(35,35,35)
+		if not ScreenGui.Parent then return end
+		nextNotificationOrder += 1
+		local Frame = Instance.new("Frame")
+		Frame.Name = "Notification_" .. tostring(nextNotificationOrder)
+		Frame.Parent = NotifyContainer
+		Frame.LayoutOrder = nextNotificationOrder
+		Frame.Size = UDim2.fromOffset(260, 70)
+		Frame.BackgroundColor3 = ActivePalette.Group or Color3.fromRGB(35,35,35)
+		Frame.BorderSizePixel = 0
+		Frame.ZIndex = 501
 		Instance.new("UICorner", Frame).CornerRadius = UDim.new(0,10)
-		
+		local Stroke = Instance.new("UIStroke", Frame)
+		Stroke.Color = ActivePalette.Accent
+		Stroke.Transparency = 0.35
+
 		local Title = Instance.new("TextLabel", Frame)
 		Title.Size = UDim2.new(1,-20,0,22)
 		Title.Position = UDim2.new(0,10,0,6)
@@ -3057,7 +3277,8 @@ function KuoHub:MakeWindow(config)
 		Title.TextColor3 = Color3.new(1,1,1)
 		Title.TextXAlignment = Enum.TextXAlignment.Left
 		Title.Text = config.Title or "Notification"
-		
+		Title.ZIndex = 502
+
 		local Desc = Instance.new("TextLabel", Frame)
 		Desc.Size = UDim2.new(1,-20,1,-30)
 		Desc.Position = UDim2.new(0,10,0,28)
@@ -3069,12 +3290,14 @@ function KuoHub:MakeWindow(config)
 		Desc.TextXAlignment = Enum.TextXAlignment.Left
 		Desc.TextYAlignment = Enum.TextYAlignment.Top
 		Desc.Text = config.Desc or ""
-		
-		task.delay(config.Time or 3, function()
-			Gui:Destroy()
+		Desc.ZIndex = 502
+
+		task.delay(math.max(0.1, tonumber(config.Time) or 3), function()
+			if Frame.Parent then Frame:Destroy() end
 		end)
+		return Frame
 	end
-	
+
 	function Window:AddMinimizeButton(config)
 		config = config or {}
 		local btn = Instance.new("ImageButton")
@@ -3101,8 +3324,13 @@ function KuoHub:MakeWindow(config)
 		end
 		
 		UpdateButtonSize()
+		local buttonConnections = {}
+		local function trackButtonConnection(connection)
+			table.insert(buttonConnections, connection)
+			return connection
+		end
 		if workspace.CurrentCamera then
-			workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateButtonSize)
+			trackButtonConnection(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateButtonSize))
 		end
 		
 		local Corner = Instance.new("UICorner")
@@ -3167,10 +3395,18 @@ function KuoHub:MakeWindow(config)
 			end
 		end)
 		
-		UIS.InputChanged:Connect(function(input)
+		trackButtonConnection(UIS.InputChanged:Connect(function(input)
 			if Dragging and input == DragInput then
 				Update(input)
 			end
+		end))
+
+		btn.Destroying:Connect(function()
+			Dragging = false
+			for _, connection in ipairs(buttonConnections) do
+				if connection.Connected then connection:Disconnect() end
+			end
+			table.clear(buttonConnections)
 		end)
 		
 		btn:GetPropertyChangedSignal("Position"):Connect(function()
@@ -3178,228 +3414,12 @@ function KuoHub:MakeWindow(config)
 		end)
 	end
 	
-	-- =========================
-	-- MODERN UPDATE NOTIFICATION
-	-- =========================
-	task.spawn(function()
-		local Players = game:GetService("Players")
-		local NotificationTweenService = game:GetService("TweenService")
-		local Player = Players.LocalPlayer
-		if not Player then return end
+	function Window:Destroy()
+		if ScreenGui and ScreenGui.Parent then ScreenGui:Destroy() end
+		Responsive:Clear()
+	end
 
-		local PlayerGui = Player:WaitForChild("PlayerGui")
-
-		-- ลบ UI เดิมถ้ามี
-		local OldGui = PlayerGui:FindFirstChild("UpdateNoticeUI")
-		if OldGui then
-			OldGui:Destroy()
-		end
-
-		local TITLE = "📢 แจ้งเตือนจากผู้พัฒนา"
-
-		local MESSAGE = [[
-สวัสดีผู้ใช้ทุกคน 👋
-
-ช่วงนี้อาจอัปเดตสคริปต์ช้าหน่อยนะครับ
-เนื่องจากผมกำลังเขียนเมนูใหม่ๆทั้งระบบ
-รวมถึงปรับปรุงสคริปต์ทั้งหมดที่เขียนไว้
-และส่วนอื่น ๆ ที่เกี่ยวข้อง
-
-หากบางครั้งรันไม่ติด ต้องขออภัยด้วยนะครับ 🙏
-
-เนื่องจากตอนนี้มีผู้พัฒนาเพียงคนเดียว
-สคริปต์จึงอาจมีการอัปเดตช้ากว่าปกติ
-
-ขอบคุณทุกคนที่ยังติดตามและใช้งานสคริปต์ครับ ❤️
-]]
-
-		local ScreenGui = Instance.new("ScreenGui")
-		ScreenGui.Name = "UpdateNoticeUI"
-		ScreenGui.ResetOnSpawn = false
-		ScreenGui.IgnoreGuiInset = true
-		ScreenGui.DisplayOrder = 999
-		ScreenGui.Parent = PlayerGui
-
-		local Background = Instance.new("Frame")
-		Background.Name = "Background"
-		Background.Size = UDim2.fromScale(1, 1)
-		Background.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		Background.BackgroundTransparency = 1
-		Background.BorderSizePixel = 0
-		Background.Parent = ScreenGui
-
-		local Main = Instance.new("Frame")
-		Main.Name = "Notification"
-		Main.AnchorPoint = Vector2.new(0.5, 0.5)
-		Main.Position = UDim2.fromScale(0.5, 0.5)
-		Main.Size = UDim2.new(0, 440, 0, 300)
-		Main.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-		Main.BorderSizePixel = 0
-		Main.Parent = Background
-
-		local Corner = Instance.new("UICorner")
-		Corner.CornerRadius = UDim.new(0, 18)
-		Corner.Parent = Main
-
-		local Stroke = Instance.new("UIStroke")
-		Stroke.Color = Color3.fromRGB(170, 70, 255)
-		Stroke.Thickness = 2
-		Stroke.Transparency = 0.15
-		Stroke.Parent = Main
-
-		local Gradient = Instance.new("UIGradient")
-		Gradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 20, 40)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 15, 20))
-		})
-		Gradient.Rotation = 45
-		Gradient.Parent = Main
-
-		local Title = Instance.new("TextLabel")
-		Title.Name = "Title"
-		Title.BackgroundTransparency = 1
-		Title.Position = UDim2.new(0, 25, 0, 18)
-		Title.Size = UDim2.new(1, -70, 0, 35)
-		Title.Font = Enum.Font.GothamBold
-		Title.Text = TITLE
-		Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Title.TextSize = 20
-		Title.TextXAlignment = Enum.TextXAlignment.Left
-		Title.Parent = Main
-
-		local Close = Instance.new("TextButton")
-		Close.Name = "Close"
-		Close.AnchorPoint = Vector2.new(1, 0)
-		Close.Position = UDim2.new(1, -15, 0, 15)
-		Close.Size = UDim2.new(0, 35, 0, 35)
-		Close.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
-		Close.BackgroundTransparency = 0.2
-		Close.BorderSizePixel = 0
-		Close.Font = Enum.Font.GothamBold
-		Close.Text = "×"
-		Close.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Close.TextSize = 24
-		Close.Parent = Main
-
-		local CloseCorner = Instance.new("UICorner")
-		CloseCorner.CornerRadius = UDim.new(1, 0)
-		CloseCorner.Parent = Close
-
-		local Message = Instance.new("TextLabel")
-		Message.Name = "Message"
-		Message.BackgroundTransparency = 1
-		Message.Position = UDim2.new(0, 25, 0, 65)
-		Message.Size = UDim2.new(1, -50, 0, 170)
-		Message.Font = Enum.Font.Gotham
-		Message.Text = MESSAGE
-		Message.TextColor3 = Color3.fromRGB(220, 220, 225)
-		Message.TextSize = 14
-		Message.TextWrapped = true
-		Message.TextXAlignment = Enum.TextXAlignment.Left
-		Message.TextYAlignment = Enum.TextYAlignment.Top
-		Message.Parent = Main
-
-		local Line = Instance.new("Frame")
-		Line.Name = "Line"
-		Line.Position = UDim2.new(0, 25, 1, -48)
-		Line.Size = UDim2.new(1, -50, 0, 2)
-		Line.BackgroundColor3 = Color3.fromRGB(170, 70, 255)
-		Line.BorderSizePixel = 0
-		Line.Parent = Main
-
-		local OK = Instance.new("TextButton")
-		OK.Name = "OK"
-		OK.AnchorPoint = Vector2.new(1, 1)
-		OK.Position = UDim2.new(1, -25, 1, -15)
-		OK.Size = UDim2.new(0, 90, 0, 32)
-		OK.BackgroundColor3 = Color3.fromRGB(145, 55, 230)
-		OK.BorderSizePixel = 0
-		OK.Font = Enum.Font.GothamBold
-		OK.Text = "เข้าใจแล้ว"
-		OK.TextColor3 = Color3.fromRGB(255, 255, 255)
-		OK.TextSize = 13
-		OK.Parent = Main
-
-		local OKCorner = Instance.new("UICorner")
-		OKCorner.CornerRadius = UDim.new(0, 10)
-		OKCorner.Parent = OK
-
-		local Scale = Instance.new("UIScale")
-		Scale.Scale = 0.85
-		Scale.Parent = Main
-
-		-- เปิด UI
-		local OpenTween = NotificationTweenService:Create(
-			Background,
-			TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{BackgroundTransparency = 0.35}
-		)
-
-		local ScaleTween = NotificationTweenService:Create(
-			Scale,
-			TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{Scale = 1}
-		)
-
-		OpenTween:Play()
-		ScaleTween:Play()
-
-		-- Hover Effect
-		local function ButtonHover(Button)
-			local Original = Button.BackgroundColor3
-
-			Button.MouseEnter:Connect(function()
-				NotificationTweenService:Create(
-					Button,
-					TweenInfo.new(0.15),
-					{BackgroundColor3 = Color3.fromRGB(175, 75, 255)}
-				):Play()
-			end)
-
-			Button.MouseLeave:Connect(function()
-				NotificationTweenService:Create(
-					Button,
-					TweenInfo.new(0.15),
-					{BackgroundColor3 = Original}
-				):Play()
-			end)
-		end
-
-		ButtonHover(Close)
-		ButtonHover(OK)
-
-		-- ปิด UI
-		local Closed = false
-		local function CloseUI()
-			if Closed or not ScreenGui.Parent then return end
-			Closed = true
-
-			local Fade = NotificationTweenService:Create(
-				Background,
-				TweenInfo.new(0.2, Enum.EasingStyle.Quad),
-				{BackgroundTransparency = 1}
-			)
-
-			local Shrink = NotificationTweenService:Create(
-				Scale,
-				TweenInfo.new(0.2, Enum.EasingStyle.Quad),
-				{Scale = 0.85}
-			)
-
-			Fade:Play()
-			Shrink:Play()
-
-			Shrink.Completed:Wait()
-			if ScreenGui.Parent then
-				ScreenGui:Destroy()
-			end
-		end
-
-		Close.MouseButton1Click:Connect(CloseUI)
-		OK.MouseButton1Click:Connect(CloseUI)
-	end)
-
-		-- Expose Responsive via Window
+	-- Expose Responsive via Window
 	Window.Responsive = Responsive
 	
 	return Window
