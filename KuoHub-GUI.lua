@@ -1450,15 +1450,12 @@ end
 -- =========================
 -- Main Window Creator
 -- =========================
-function KuoHub:MakeWindow(config)
+function KuoHub:_MakeWindowInternal(config)
 	config = config or {}
 	
 	-- Cleanup old
 	local old = CoreGui:FindFirstChild("KuoHub")
 	if old then old:Destroy() end
-	pcall(function()
-		CoreGui:FindFirstChild("KUOHUB_WELCOME"):Destroy()
-	end)
 	
 	local ScreenGui = Instance.new("ScreenGui")
 	ScreenGui.Name = "KuoHub"
@@ -3423,6 +3420,215 @@ function KuoHub:MakeWindow(config)
 	Window.Responsive = Responsive
 	
 	return Window
+end
+
+-- =========================
+-- KUOHUB 2027 WELCOME SCREEN
+-- =========================
+function KuoHub:MakeWindow(config)
+    config = config or {}
+
+    -- Show the 2027 welcome screen only during Dec 30, 2026 - Jan 3, 2027.
+    -- os.date uses the player's local device time.
+    local localDate = os.date("*t")
+    local show2027Welcome =
+        (localDate.year == 2026 and localDate.month == 12 and localDate.day >= 30)
+        or (localDate.year == 2027 and localDate.month == 1 and localDate.day <= 3)
+
+    if not show2027Welcome then
+        local oldWelcome = CoreGui:FindFirstChild("KUOHUB_WELCOME")
+        if oldWelcome then oldWelcome:Destroy() end
+        return self:_MakeWindowInternal(config)
+    end
+
+    local oldWelcome = CoreGui:FindFirstChild("KUOHUB_WELCOME")
+    if oldWelcome then oldWelcome:Destroy() end
+
+    local welcomeGui = Instance.new("ScreenGui")
+    welcomeGui.Name = "KUOHUB_WELCOME"
+    welcomeGui.ResetOnSpawn = false
+    welcomeGui.IgnoreGuiInset = true
+    welcomeGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    welcomeGui.DisplayOrder = 10000
+    welcomeGui.Parent = CoreGui
+
+    local background = Instance.new("Frame")
+    background.Name = "Background"
+    background.Size = UDim2.fromScale(1, 1)
+    background.BackgroundColor3 = Color3.fromRGB(4, 5, 13)
+    background.BorderSizePixel = 0
+    background.Parent = welcomeGui
+
+    local bgGradient = Instance.new("UIGradient")
+    bgGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 5, 27)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(4, 8, 20)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 15, 25))
+    })
+    bgGradient.Rotation = 25
+    bgGradient.Parent = background
+
+    -- Soft neon light accents
+    local function makeGlow(name, color, position, size)
+        local glow = Instance.new("Frame")
+        glow.Name = name
+        glow.AnchorPoint = Vector2.new(0.5, 0.5)
+        glow.Position = position
+        glow.Size = size
+        glow.BackgroundColor3 = color
+        glow.BackgroundTransparency = 0.82
+        glow.BorderSizePixel = 0
+        glow.Parent = background
+        Instance.new("UICorner", glow).CornerRadius = UDim.new(1, 0)
+        local gradient = Instance.new("UIGradient")
+        gradient.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.5, 0.15),
+            NumberSequenceKeypoint.new(1, 1)
+        })
+        gradient.Parent = glow
+        return glow
+    end
+
+    makeGlow("PurpleGlow", Color3.fromRGB(170, 0, 255), UDim2.fromScale(0.18, 0.25), UDim2.fromOffset(420, 260))
+    makeGlow("CyanGlow", Color3.fromRGB(0, 229, 255), UDim2.fromScale(0.83, 0.78), UDim2.fromOffset(430, 260))
+
+    local card = Instance.new("Frame")
+    card.Name = "WelcomeCard"
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.fromOffset(590, 380)
+    card.BackgroundColor3 = Color3.fromRGB(7, 9, 19)
+    card.BackgroundTransparency = 0.08
+    card.BorderSizePixel = 0
+    card.Parent = background
+    card.ClipsDescendants = true
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 20)
+
+    local cardStroke = Instance.new("UIStroke")
+    cardStroke.Thickness = 2
+    cardStroke.Transparency = 0.05
+    cardStroke.Parent = card
+    local strokeGradient = Instance.new("UIGradient")
+    strokeGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(170, 0, 255)),
+        ColorSequenceKeypoint.new(0.48, Color3.fromRGB(0, 229, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 168))
+    })
+    strokeGradient.Parent = cardStroke
+    TweenService:Create(strokeGradient, TweenInfo.new(7, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
+
+    local topLine = Instance.new("Frame")
+    topLine.Name = "TopNeonLine"
+    topLine.Size = UDim2.new(1, -80, 0, 2)
+    topLine.Position = UDim2.new(0, 40, 0, 32)
+    topLine.BorderSizePixel = 0
+    topLine.Parent = card
+    local lineGradient = Instance.new("UIGradient")
+    lineGradient.Color = strokeGradient.Color
+    lineGradient.Parent = topLine
+
+    local function makeLabel(name, text, position, size, font, textSize, color)
+        local label = Instance.new("TextLabel")
+        label.Name = name
+        label.BackgroundTransparency = 1
+        label.Position = position
+        label.Size = size
+        label.Font = font
+        label.Text = text
+        label.TextSize = textSize
+        label.TextColor3 = color
+        label.TextXAlignment = Enum.TextXAlignment.Center
+        label.TextYAlignment = Enum.TextYAlignment.Center
+        label.Parent = card
+        return label
+    end
+
+    local brand = makeLabel("Brand", "K U O H U B", UDim2.new(0, 0, 0, 47), UDim2.new(1, 0, 0, 28), Enum.Font.GothamBold, 17, Color3.fromRGB(225, 235, 255))
+    local welcome = makeLabel("WelcomeText", "WELCOME TO A NEW ERA", UDim2.new(0, 0, 0, 91), UDim2.new(1, 0, 0, 25), Enum.Font.GothamMedium, 13, Color3.fromRGB(145, 166, 190))
+
+    local year = makeLabel("Year2027", "2027", UDim2.new(0, 0, 0, 119), UDim2.new(1, 0, 0, 112), Enum.Font.GothamBlack, 86, Color3.fromRGB(255, 255, 255))
+    local yearGradient = Instance.new("UIGradient")
+    yearGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(170, 0, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 229, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 168))
+    })
+    yearGradient.Parent = year
+    TweenService:Create(yearGradient, TweenInfo.new(5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Offset = Vector2.new(1, 0)}):Play()
+
+    makeLabel("Tagline", "A NEW YEAR  •  A NEW ERA", UDim2.new(0, 0, 0, 230), UDim2.new(1, 0, 0, 24), Enum.Font.GothamMedium, 12, Color3.fromRGB(175, 190, 210))
+
+    local enterButton = Instance.new("TextButton")
+    enterButton.Name = "EnterHub"
+    enterButton.AnchorPoint = Vector2.new(0.5, 0)
+    enterButton.Position = UDim2.new(0.5, 0, 0, 277)
+    enterButton.Size = UDim2.fromOffset(210, 46)
+    enterButton.BackgroundColor3 = Color3.fromRGB(115, 35, 190)
+    enterButton.BorderSizePixel = 0
+    enterButton.AutoButtonColor = false
+    enterButton.Text = "ENTER KUOHUB  ›"
+    enterButton.Font = Enum.Font.GothamBold
+    enterButton.TextSize = 14
+    enterButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    enterButton.Parent = card
+    Instance.new("UICorner", enterButton).CornerRadius = UDim.new(0, 12)
+    local buttonGradient = Instance.new("UIGradient")
+    buttonGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(145, 35, 225)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 155, 205))
+    })
+    buttonGradient.Parent = enterButton
+
+    enterButton.MouseEnter:Connect(function()
+        TweenService:Create(enterButton, TweenInfo.new(0.18), {Size = UDim2.fromOffset(220, 49)}):Play()
+    end)
+    enterButton.MouseLeave:Connect(function()
+        TweenService:Create(enterButton, TweenInfo.new(0.18), {Size = UDim2.fromOffset(210, 46)}):Play()
+    end)
+
+    makeLabel("Version", "KUOHUB  •  2027 EDITION", UDim2.new(0, 0, 1, -38), UDim2.new(1, 0, 0, 18), Enum.Font.Gotham, 10, Color3.fromRGB(100, 119, 145))
+
+    -- Fit the welcome card to mobile screens without changing its design proportions.
+    local welcomeScale = Instance.new("UIScale")
+    welcomeScale.Parent = card
+    local function updateWelcomeScale()
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+        local viewport = camera.ViewportSize
+        welcomeScale.Scale = math.clamp(math.min((viewport.X - 28) / 590, (viewport.Y - 28) / 380), 0.45, 1)
+    end
+    updateWelcomeScale()
+    local cameraConnection
+    if workspace.CurrentCamera then
+        cameraConnection = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateWelcomeScale)
+    end
+
+    local opening = true
+    enterButton.Activated:Connect(function()
+        if not opening then return end
+        opening = false
+        enterButton.Text = "LOADING KUOHUB..."
+        local fadeInfo = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        TweenService:Create(card, fadeInfo, {BackgroundTransparency = 1}):Play()
+        TweenService:Create(cardStroke, fadeInfo, {Transparency = 1}):Play()
+        for _, object in ipairs(card:GetDescendants()) do
+            if object:IsA("TextLabel") or object:IsA("TextButton") then
+                TweenService:Create(object, fadeInfo, {TextTransparency = 1, BackgroundTransparency = 1}):Play()
+            elseif object:IsA("Frame") then
+                TweenService:Create(object, fadeInfo, {BackgroundTransparency = 1}):Play()
+            end
+        end
+        TweenService:Create(background, fadeInfo, {BackgroundTransparency = 1}):Play()
+        task.wait(0.3)
+        if cameraConnection then cameraConnection:Disconnect() end
+        if welcomeGui.Parent then welcomeGui:Destroy() end
+    end)
+
+    -- Build the actual Hub underneath the welcome screen so the original
+    -- MakeWindow API still returns its Window object immediately.
+    local window = self:_MakeWindowInternal(config)
+    return window
 end
 
 return KuoHub
